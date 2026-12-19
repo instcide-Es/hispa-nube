@@ -74,6 +74,16 @@ func (s *Servidor) publicoPaginaHandler(w http.ResponseWriter, r *http.Request) 
 	}
 	compartir.MarcarVisto(r.Context(), s.bd, e.ID)
 
+	// Archivos y carpetas (fase 4) tienen sus propias páginas públicas.
+	switch e.TipoRecurso {
+	case compartir.RecursoCarpeta:
+		s.publicoCarpetaRaiz(w, r, e)
+		return
+	case compartir.RecursoFichero:
+		s.publicoFicheroRaiz(w, r, e)
+		return
+	}
+
 	base := s.prefijo(r) + "/c/" + e.Token
 	if e.TipoRecurso == compartir.RecursoFoto {
 		f, _ := fotos.ObtenerCualquiera(r.Context(), s.bd, e.RecursoID)
@@ -82,12 +92,12 @@ func (s *Servidor) publicoPaginaHandler(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		s.render(w, r, "publico_foto.html", map[string]any{
-			"Titulo":        e.Titulo,
-			"Base":          base,
-			"FotoID":        f.ID,
-			"EsVideo":       f.Tipo == "video",
+			"Titulo":         e.Titulo,
+			"Base":           base,
+			"FotoID":         f.ID,
+			"EsVideo":        f.Tipo == "video",
 			"PuedeDescargar": e.PuedeDescargar(),
-			"Publico":       true,
+			"Publico":        true,
 		})
 		return
 	}
@@ -99,12 +109,12 @@ func (s *Servidor) publicoPaginaHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.render(w, r, "publico_album.html", map[string]any{
-		"Titulo":        e.Titulo,
-		"Base":          base,
-		"Fotos":         lista,
-		"NumFotos":      len(lista),
+		"Titulo":         e.Titulo,
+		"Base":           base,
+		"Fotos":          lista,
+		"NumFotos":       len(lista),
 		"PuedeDescargar": e.PuedeDescargar(),
-		"Publico":       true,
+		"Publico":        true,
 	})
 }
 

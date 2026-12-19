@@ -16,6 +16,7 @@ funcionamiento; para la presentación y la licencia mira `README.md`.
 | Configuración (NO versionada) | `/RUTA/APP/datos/config.conf` (parte de `config.conf.ejemplo`) |
 | Originales (intactos) | `ruta_originales` del config |
 | Miniaturas (caché regenerable) | `ruta_miniaturas` del config |
+| Archivos/documentos (fase 4) | `ruta_archivos` del config |
 | Servicio systemd | `/etc/systemd/system/hispa-nube.service` (ver ejemplo en `despliegue/`) |
 | Proxy HTTPS (nginx) | subruta `/nube` (ver ejemplo en `despliegue/`) |
 
@@ -77,6 +78,8 @@ sudo systemctl restart hispa-nube
 - `tokens_app` — tokens de la app Android (solo el hash; revocables).
 - `subidas` — subidas reanudables por trozos en curso.
 - `grupos` / `grupo_usuarios` — grupos de usuarios (base para compartir con grupo).
+- `carpetas` — árbol de carpetas por usuario (con papelera).
+- `archivos` — ficheros de cualquier tipo (hash, ruta del blob, tamaño, tipo; papelera). Dedupe por `(usuario_id, hash)`; nombre real solo en la base, nunca en la ruta del disco.
 
 ## Seguridad
 

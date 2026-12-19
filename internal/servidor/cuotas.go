@@ -4,11 +4,14 @@
 // Cuotas de espacio por usuario: el servicio es privado y está abierto a internet, así que ni
 // los usuarios dados de alta deben poder llenar el disco. La cuota del usuario (si es > 0) manda;
 // si no, se usa la cuota por defecto del servidor (config). Si ambas son 0, no hay límite.
+//
+// El uso cuenta TANTO las fotos COMO los archivos (fase 4): es un único cupo por persona.
 package servidor
 
 import (
 	"context"
 
+	"hispanube/internal/archivos"
 	"hispanube/internal/fotos"
 	"hispanube/internal/usuarios"
 )
@@ -25,6 +28,13 @@ func (s *Servidor) cuotaBytes(u *usuarios.Usuario) int64 {
 	return int64(mb) * 1024 * 1024
 }
 
+// usoTotalBytes suma lo que ocupan las fotos y los archivos de un usuario.
+func (s *Servidor) usoTotalBytes(ctx context.Context, usuarioID int64) int64 {
+	uf, _ := fotos.UsoBytes(ctx, s.bd, usuarioID)
+	ua, _ := archivos.UsoBytes(ctx, s.bd, usuarioID)
+	return uf + ua
+}
+
 // cuotaSupera indica si guardar nuevosBytes dejaría al usuario por encima de su cuota.
 // Devuelve false si no hay límite.
 func (s *Servidor) cuotaSupera(ctx context.Context, u *usuarios.Usuario, nuevosBytes int64) bool {
@@ -32,6 +42,5 @@ func (s *Servidor) cuotaSupera(ctx context.Context, u *usuarios.Usuario, nuevosB
 	if lim <= 0 {
 		return false
 	}
-	uso, _ := fotos.UsoBytes(ctx, s.bd, u.ID)
-	return uso+nuevosBytes > lim
+	return s.usoTotalBytes(ctx, u.ID)+nuevosBytes > lim
 }

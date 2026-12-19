@@ -1,11 +1,13 @@
 // Hispa Nube — la nube propia de la familia Hispa (software libre).
 // Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.
 
-// Handlers de COMPARTIR para gente CON cuenta (fase 3):
+// Handlers de COMPARTIR para gente CON cuenta (fase 3, ampliado en la fase 4 con carpetas y
+// ficheros):
 //   - crear y revocar ENLACES públicos,
 //   - compartir con un USUARIO o un GRUPO (ver/editar) y revocar,
 //   - «Compartido»: lo que yo comparto (enlaces + comparticiones), para verlo y revocarlo,
-//   - «Compartido conmigo»: lo que me han compartido, respetando el aislamiento,
+//   - «Compartido conmigo»: lo que me han compartido (álbumes, carpetas y ficheros), respetando
+//     el aislamiento,
 //   - ver (y, con permiso, editar) un álbum compartido conmigo.
 //
 // El PERMISO se comprueba SIEMPRE en el servidor en cada acción (no basta con ocultar botones):
@@ -20,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"hispanube/internal/archivos"
 	"hispanube/internal/cola"
 	"hispanube/internal/compartir"
 	"hispanube/internal/fotos"
@@ -57,11 +60,11 @@ func (s *Servidor) compartidoPaginaHandler(w http.ResponseWriter, r *http.Reques
 func (s *Servidor) apiCrearEnlaceHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	var ent struct {
-		Tipo      string `json:"tipo"`
-		RecursoID int64  `json:"recurso_id"`
-		Clave     string `json:"clave"`
-		Permiso   string `json:"permiso"`
-		CaducaDias int   `json:"caduca_dias"`
+		Tipo       string `json:"tipo"`
+		RecursoID  int64  `json:"recurso_id"`
+		Clave      string `json:"clave"`
+		Permiso    string `json:"permiso"`
+		CaducaDias int    `json:"caduca_dias"`
 	}
 	if !decodificarJSON(w, r, &ent, 8<<10) {
 		return
@@ -162,17 +165,48 @@ func (s *Servidor) apiDestinosHandler(w http.ResponseWriter, r *http.Request) {
 // «Compartido conmigo»
 // =============================================================================================
 
+// ficheroCompartidoVista adapta un fichero compartido para la plantilla.
+type ficheroCompartidoVista struct {
+	compartir.FicheroCompartido
+	Icono      string
+	VerEnLinea bool
+	TamanoTxt  string
+}
+
 func (s *Servidor) compartidoConmigoPaginaHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	albumes, err := compartir.AlbumesCompartidosConmigo(r.Context(), s.bd, u.ID)
 	if err != nil {
-		s.registro.Error("compartido conmigo", "error", err)
+		s.registro.Error("compartido conmigo (álbumes)", "error", err)
 		http.Error(w, "error interno", http.StatusInternalServerError)
 		return
 	}
+	carpetas, err := compartir.CarpetasCompartidasConmigo(r.Context(), s.bd, u.ID)
+	if err != nil {
+		s.registro.Error("compartido conmigo (carpetas)", "error", err)
+		http.Error(w, "error interno", http.StatusInternalServerError)
+		return
+	}
+	fichs, err := compartir.ArchivosCompartidosConmigo(r.Context(), s.bd, u.ID)
+	if err != nil {
+		s.registro.Error("compartido conmigo (ficheros)", "error", err)
+		http.Error(w, "error interno", http.StatusInternalServerError)
+		return
+	}
+	var fv []ficheroCompartidoVista
+	for _, f := range fichs {
+		fv = append(fv, ficheroCompartidoVista{
+			FicheroCompartido: f,
+			Icono:             archivos.IconoDe(f.Mime, f.Nombre),
+			VerEnLinea:        archivos.SePuedeVerEnLinea(f.Mime),
+			TamanoTxt:         tamanoLegible(f.Tamano),
+		})
+	}
 	s.render(w, r, "compartido_conmigo.html", map[string]any{
-		"Titulo":  "Compartido conmigo",
-		"Albumes": albumes,
+		"Titulo":   "Compartido conmigo",
+		"Albumes":  albumes,
+		"Carpetas": carpetas,
+		"Ficheros": fv,
 	})
 }
 
@@ -191,10 +225,10 @@ func (s *Servidor) compartidoAlbumPaginaHandler(w http.ResponseWriter, r *http.R
 		`SELECT a.nombre, COALESCE(u.usuario,'') FROM albumes a LEFT JOIN usuarios u ON u.id = a.usuario_id WHERE a.id = ?`,
 		albumID).Scan(&nombre, &duenoNombre)
 	s.render(w, r, "compartido_album.html", map[string]any{
-		"Titulo":     nombre,
-		"AlbumID":    albumID,
-		"Nombre":     nombre,
-		"Dueno":      duenoNombre,
+		"Titulo":      nombre,
+		"AlbumID":     albumID,
+		"Nombre":      nombre,
+		"Dueno":       duenoNombre,
 		"PuedeEditar": permiso == compartir.PermisoEditar,
 	})
 }

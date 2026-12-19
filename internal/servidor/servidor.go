@@ -28,8 +28,9 @@ import (
 	"hispanube/web"
 )
 
-// Version del servidor. Fase 3 (compartir: enlaces públicos + comparticiones con usuarios/grupos).
-const Version = "0.4.0"
+// Version del servidor. Fase 4 (archivos, carpetas y documentos: subir, organizar, descargar en
+// zip, previsualizar y compartir carpetas/documentos con el mismo motor de la fase 3).
+const Version = "0.5.0"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -45,18 +46,18 @@ const (
 
 // Servidor agrupa las dependencias de la aplicación web.
 type Servidor struct {
-	cfg              config.Config
-	bd               *sql.DB
-	registro         *slog.Logger
-	plantillas       *template.Template
-	inicio           time.Time
-	cola             *cola.Cola
-	ingesta          fotos.Ingesta
-	frenoIP          *ratelimit.Freno
-	frenoCuenta      *ratelimit.Freno
-	frenoAdmin       *ratelimit.Freno
+	cfg               config.Config
+	bd                *sql.DB
+	registro          *slog.Logger
+	plantillas        *template.Template
+	inicio            time.Time
+	cola              *cola.Cola
+	ingesta           fotos.Ingesta
+	frenoIP           *ratelimit.Freno
+	frenoCuenta       *ratelimit.Freno
+	frenoAdmin        *ratelimit.Freno
 	frenoClavePublica *ratelimit.Freno // intentos de contraseña de enlaces públicos
-	frenoPublico     *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
+	frenoPublico      *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
 }
 
 // funcionesPlantilla son ayudantes disponibles en las plantillas (formato de fechas en español).
@@ -134,6 +135,12 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.HandleFunc("GET /c/{token}/m/{id}", s.publicoMiniaturaHandler)
 	mux.HandleFunc("GET /c/{token}/ver/{id}", s.publicoVerHandler)
 	mux.HandleFunc("GET /c/{token}/d/{id}", s.publicoDescargarHandler)
+	// Archivos y carpetas públicos (fase 4).
+	mux.HandleFunc("GET /c/{token}/a/carpeta/{cid}", s.publicoCarpetaHandler)
+	mux.HandleFunc("GET /c/{token}/a/carpeta/{cid}/zip", s.publicoCarpetaZipHandler)
+	mux.HandleFunc("GET /c/{token}/a/zip", s.publicoCarpetaZipHandler)
+	mux.HandleFunc("GET /c/{token}/a/ver/{id}", s.publicoArchivoVerHandler)
+	mux.HandleFunc("GET /c/{token}/a/descargar/{id}", s.publicoArchivoDescargarHandler)
 
 	sub, _ := fs.Sub(web.Estaticos, "estaticos")
 	mux.Handle("GET /estaticos/", http.StripPrefix("/estaticos/", http.FileServer(http.FS(sub))))
@@ -160,6 +167,32 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /api/albumes/{id}/quitar", s.conAuth(s.apiQuitarAlbumHandler))
 	mux.Handle("POST /api/albumes/{id}/borrar", s.conAuth(s.apiBorrarAlbumHandler))
 
+	// --- Archivos, carpetas y documentos (fase 4) -------------------------------------------
+	mux.Handle("GET /archivos", s.conAuth(s.archivosPaginaHandler))
+	mux.Handle("GET /papelera", s.conAuth(s.papeleraPaginaHandler))
+	mux.Handle("POST /archivos/subir", s.conAuth(s.archSubirMultipartHandler))
+	mux.Handle("POST /papelera/vaciar", s.conAuth(s.papeleraVaciarHandler))
+	// Carpetas.
+	mux.Handle("POST /archivos/carpeta/crear", s.conAuth(s.archCrearCarpetaHandler))
+	mux.Handle("POST /archivos/carpeta/{id}/renombrar", s.conAuth(s.archRenombrarCarpetaHandler))
+	mux.Handle("POST /archivos/carpeta/{id}/mover", s.conAuth(s.archMoverCarpetaHandler))
+	mux.Handle("POST /archivos/carpeta/{id}/borrar", s.conAuth(s.archBorrarCarpetaHandler))
+	mux.Handle("POST /archivos/carpeta/{id}/restaurar", s.conAuth(s.archRestaurarCarpetaHandler))
+	mux.Handle("POST /archivos/carpeta/{id}/purgar", s.conAuth(s.archPurgarCarpetaHandler))
+	mux.Handle("GET /archivos/carpeta/{id}/zip", s.conAuth(s.archZipCarpetaHandler))
+	// Ficheros.
+	mux.Handle("POST /archivos/{id}/renombrar", s.conAuth(s.archRenombrarHandler))
+	mux.Handle("POST /archivos/{id}/mover", s.conAuth(s.archMoverHandler))
+	mux.Handle("POST /archivos/{id}/borrar", s.conAuth(s.archBorrarHandler))
+	mux.Handle("POST /archivos/{id}/restaurar", s.conAuth(s.archRestaurarHandler))
+	mux.Handle("POST /archivos/{id}/purgar", s.conAuth(s.archPurgarHandler))
+	mux.Handle("GET /archivos/{id}/ver", s.conAuth(s.archVerHandler))
+	mux.Handle("GET /archivos/{id}/descargar", s.conAuth(s.archDescargarHandler))
+	// Subida reanudable por trozos (API; cookie + CSRF, como el resto de la web).
+	mux.Handle("POST /api/archivos/subida/iniciar", s.conAuth(s.apiArchSubidaIniciarHandler))
+	mux.Handle("PUT /api/archivos/subida/{id}", s.conAuth(s.apiArchSubidaTrozoHandler))
+	mux.Handle("POST /api/archivos/subida/{id}/completar", s.conAuth(s.apiArchSubidaCompletarHandler))
+
 	// --- Compartir (fase 3) -----------------------------------------------------------------
 	mux.Handle("GET /compartido", s.conAuth(s.compartidoPaginaHandler))
 	mux.Handle("GET /compartido-conmigo", s.conAuth(s.compartidoConmigoPaginaHandler))
@@ -170,6 +203,13 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("GET /compartido/miniatura/{id}", s.conAuth(s.compartidoMiniaturaHandler))
 	mux.Handle("GET /compartido/original/{id}", s.conAuth(s.compartidoOriginalHandler))
 	mux.Handle("GET /compartido/descargar/{id}", s.conAuth(s.compartidoDescargarHandler))
+	// Carpetas y ficheros compartidos conmigo (fase 4).
+	mux.Handle("GET /compartido/carpeta/{id}", s.conAuth(s.compartidoCarpetaPaginaHandler))
+	mux.Handle("GET /compartido/carpeta/{id}/zip", s.conAuth(s.compartidoCarpetaZipHandler))
+	mux.Handle("POST /compartido/carpeta/{id}/subir", s.conAuth(s.compartidoCarpetaSubirHandler))
+	mux.Handle("POST /compartido/carpeta/{id}/carpeta", s.conAuth(s.compartidoCarpetaNuevaHandler))
+	mux.Handle("GET /compartido/archivo/{id}/ver", s.conAuth(s.compartidoArchivoVerHandler))
+	mux.Handle("GET /compartido/archivo/{id}/descargar", s.conAuth(s.compartidoArchivoDescargarHandler))
 	mux.Handle("GET /api/compartir/destinos", s.conAuth(s.apiDestinosHandler))
 	mux.Handle("POST /api/compartir/enlace", s.conAuth(s.apiCrearEnlaceHandler))
 	mux.Handle("POST /api/compartir/enlace/{id}/revocar", s.conAuth(s.apiRevocarEnlaceHandler))
@@ -179,7 +219,7 @@ func (s *Servidor) Manejador() http.Handler {
 	// --- API de la app Android (fase 2): copia automática -----------------------------------
 	// Se autentica con token «Bearer» (no cookies), por eso se salta el CSRF (ver conCSRF).
 	// Cada token es revocable y se guarda en la base solo como hash (nunca en claro).
-	mux.HandleFunc("POST /api/v1/acceder", s.apiAccederAppHandler) // login de la app → token
+	mux.HandleFunc("POST /api/v1/acceder", s.apiAccederAppHandler)  // login de la app → token
 	mux.HandleFunc("POST /api/v1/emparejar", s.apiEmparejarHandler) // canjear el código del QR → token
 	mux.Handle("GET /api/v1/yo", s.conAPIAuth(s.apiYoHandler))
 	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler)) // revoca el token
@@ -242,6 +282,10 @@ func (s *Servidor) conCSRF(siguiente http.Handler) http.Handler {
 			if enviado == "" && strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
 				_ = r.ParseForm()
 				enviado = r.PostForm.Get("_csrf")
+			}
+			if enviado == "" && strings.HasPrefix(ct, "multipart/form-data") {
+				_ = r.ParseMultipartForm(16 << 20)
+				enviado = r.PostFormValue("_csrf")
 			}
 			if subtle.ConstantTimeCompare([]byte(enviado), []byte(token)) != 1 {
 				http.Error(w, "petición no válida (falta la comprobación de seguridad). Recarga la página.", http.StatusForbidden)
@@ -416,11 +460,12 @@ func esMetodoInseguro(m string) bool {
 func esPagina(ruta string) bool {
 	switch ruta {
 	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil",
-		"/compartido", "/compartido-conmigo", "/admin/compartido":
+		"/compartido", "/compartido-conmigo", "/admin/compartido",
+		"/archivos", "/papelera":
 		return true
 	}
 	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/") ||
-		strings.HasPrefix(ruta, "/compartido/album/")
+		strings.HasPrefix(ruta, "/compartido/album/") || strings.HasPrefix(ruta, "/compartido/carpeta/")
 }
 
 func esHTTPS(r *http.Request) bool {

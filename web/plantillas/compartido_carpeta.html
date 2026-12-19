@@ -1,0 +1,76 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="compartido-carpeta">
+
+  <div class="migas">
+    <a href="{{.Prefijo}}/compartido-conmigo">📥 Compartido conmigo</a>
+    {{range .Migas}}<span class="sep">›</span><a href="{{$.Prefijo}}/compartido/carpeta/{{.ID}}">{{.Nombre}}</a>{{end}}
+  </div>
+
+  <div class="titulo-pagina">
+    <h1>📁 {{.Nombre}}</h1>
+    <p class="sub">Compartida por {{.Dueno}} · {{if .PuedeEditar}}puedes ver y añadir{{else}}solo para ver{{end}}</p>
+  </div>
+
+  {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
+  {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
+
+  <div class="herramientas">
+    <a class="boton-sec" href="{{.Prefijo}}/compartido/carpeta/{{.CarpetaID}}/zip">⬇️ Descargar esta carpeta (zip)</a>
+    {{if .PuedeEditar}}
+    <button type="button" class="boton-grande" id="btn-nueva-carpeta">➕ Nueva carpeta</button>
+    {{end}}
+  </div>
+
+  {{if .PuedeEditar}}
+  <form class="form-nueva-carpeta" id="form-nueva-carpeta" method="post" action="{{.Prefijo}}/compartido/carpeta/{{.CarpetaID}}/carpeta" hidden>
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="text" name="nombre" placeholder="Nombre de la carpeta" required autocomplete="off" maxlength="200">
+    <button type="submit" class="boton-grande">Crear</button>
+  </form>
+  <form method="post" action="{{.Prefijo}}/compartido/carpeta/{{.CarpetaID}}/subir" enctype="multipart/form-data" class="herramientas">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="file" name="fichero" multiple required>
+    <button type="submit" class="boton-grande">⬆️ Subir aquí</button>
+  </form>
+  {{end}}
+
+  {{if .Subcarpetas}}
+  <h2 class="titulo-seccion">Carpetas</h2>
+  <div class="lista-archivos">
+    {{range .Subcarpetas}}
+    <div class="fila-arch">
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/carpeta/{{.ID}}">
+        <span class="arch-icono">📁</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">{{.NumSub}} carpeta(s) · {{.NumFich}} archivo(s)</span>
+      </a>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  <h2 class="titulo-seccion">Archivos</h2>
+  {{if .Archivos}}
+  <div class="lista-archivos">
+    {{range .Archivos}}
+    <div class="fila-arch">
+      {{if .VerEnLinea}}
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/archivo/{{.ID}}/ver" target="_blank" rel="noopener">
+        <span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span><span class="arch-detalle">{{.TamanoTxt}}</span>
+      </a>
+      {{else}}
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/archivo/{{.ID}}/descargar">
+        <span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span><span class="arch-detalle">{{.TamanoTxt}}</span>
+      </a>
+      {{end}}
+      <a class="boton-sec" href="{{$.Prefijo}}/compartido/archivo/{{.ID}}/descargar">⬇️ Descargar</a>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio">Esta carpeta no tiene archivos.</p>
+  {{end}}
+</main>
+<script src="{{.Prefijo}}/estaticos/archivos.js"></script>
+{{template "pie" .}}

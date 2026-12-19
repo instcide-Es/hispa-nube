@@ -19,6 +19,11 @@ ruta_datos = /RUTA/A/DATOS
 # en una carpeta propia de Hispa Nube (separada de otros programas).
 ruta_originales = /RUTA/A/ORIGINALES
 
+# Archivos y documentos de la fase 4 (zona propia en disco, separada de las fotos). Si se deja en
+# blanco, se usa una carpeta «archivos» junto a ruta_originales. Los originales se guardan tal cual,
+# con nombres seguros (id de usuario + hash), nunca con el nombre que teclea el usuario.
+ruta_archivos = /RUTA/A/ARCHIVOS
+
 # Caché de miniaturas (regenerable). Mejor en un disco rápido. No es copia de nada.
 ruta_miniaturas = /RUTA/A/MINIATURAS
 
@@ -27,7 +32,7 @@ ruta_miniaturas = /RUTA/A/MINIATURAS
 trabajadores_miniaturas = 1
 
 # Cuota de espacio por usuario por defecto, en MB. 0 = sin límite. Se puede afinar por usuario
-# desde el panel de administración (la cuota del usuario, si es > 0, manda).
+# desde el panel de administración (la cuota del usuario, si es > 0, manda). Cuenta fotos + archivos.
 cuota_mb_defecto = 0
 
 # Dirección pública que se mete en el QR de «Conectar un móvil» (la que usa la app).

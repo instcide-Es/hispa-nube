@@ -1,0 +1,150 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="archivos" data-carpeta="{{.CarpetaID}}">
+
+  <div class="migas">
+    <a href="{{.Prefijo}}/archivos">📁 Mis archivos</a>
+    {{range .Migas}}<span class="sep">›</span><a href="{{$.Prefijo}}/archivos?c={{.ID}}">{{.Nombre}}</a>{{end}}
+  </div>
+
+  {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
+  {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
+
+  <div class="herramientas">
+    <button type="button" class="boton-grande" id="btn-nueva-carpeta">➕ Nueva carpeta</button>
+    <button type="button" class="boton-grande" id="btn-elegir-ficheros">⬆️ Subir archivos</button>
+    <a class="boton-sec" href="{{.Prefijo}}/archivos/carpeta/{{.CarpetaID}}/zip">⬇️ Descargar todo (zip)</a>
+    {{if ne .CarpetaID 0}}
+    <button type="button" class="boton-sec" data-compartir-tipo="carpeta" data-compartir-id="{{.CarpetaID}}" data-compartir-titulo="{{.CarpetaNombre}}">🔗 Compartir esta carpeta</button>
+    {{end}}
+    <a class="boton-sec" href="{{.Prefijo}}/papelera">🗑️ Papelera</a>
+  </div>
+
+  <!-- Formulario de nueva carpeta (oculto hasta pulsar el botón) -->
+  <form class="form-nueva-carpeta" id="form-nueva-carpeta" method="post" action="{{.Prefijo}}/archivos/carpeta/crear" hidden>
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="padre_id" value="{{.CarpetaID}}">
+    <input type="text" name="nombre" placeholder="Nombre de la carpeta" required autocomplete="off" maxlength="200">
+    <button type="submit" class="boton-grande">Crear</button>
+  </form>
+
+  <!-- Zona de arrastrar y soltar + barra de progreso (la rellena archivos.js) -->
+  <div class="zona-soltar" id="zona-soltar">
+    <p class="zona-icono">⬆️</p>
+    <p class="zona-texto">Arrastra aquí tus archivos para subirlos</p>
+    <p class="zona-o">o</p>
+    <button type="button" class="boton-grande" id="btn-elegir-ficheros-2">Elegir del dispositivo</button>
+    <p class="zona-ayuda">Cualquier tipo: documentos, PDF, fotos, hojas de cálculo… Se pueden varios a la vez.</p>
+    <input type="file" id="entrada-ficheros" multiple hidden>
+  </div>
+  <!-- Respaldo sin JavaScript -->
+  <noscript>
+    <form method="post" action="{{.Prefijo}}/archivos/subir" enctype="multipart/form-data" class="form-admin">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="carpeta_id" value="{{.CarpetaID}}">
+      <input type="file" name="fichero" multiple required>
+      <button type="submit" class="boton-grande">Subir</button>
+    </form>
+  </noscript>
+  <ul class="lista-subida" id="lista-subida"></ul>
+
+  <!-- Subcarpetas -->
+  {{if .Subcarpetas}}
+  <h2 class="titulo-seccion">Carpetas</h2>
+  <div class="lista-archivos">
+    {{range .Subcarpetas}}
+    <div class="fila-arch">
+      <a class="arch-principal" href="{{$.Prefijo}}/archivos?c={{.ID}}">
+        <span class="arch-icono">📁</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">{{.NumSub}} carpeta(s) · {{.NumFich}} archivo(s)</span>
+      </a>
+      <details class="arch-acciones">
+        <summary class="boton-sec">Opciones</summary>
+        <div class="menu-acciones">
+          <a class="boton-sec" href="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/zip">⬇️ Descargar (zip)</a>
+          <button type="button" class="boton-sec" data-compartir-tipo="carpeta" data-compartir-id="{{.ID}}" data-compartir-titulo="{{.Nombre}}">🔗 Compartir</button>
+          <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/renombrar" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <input type="text" name="nombre" value="{{.Nombre}}" maxlength="200" required>
+            <button type="submit" class="boton-sec">Renombrar</button>
+          </form>
+          <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/mover" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <select name="destino">
+              <option value="0">Mis archivos (raíz)</option>
+              {{range $.TodasCarpetas}}<option value="{{.ID}}">{{.Ruta}}</option>{{end}}
+            </select>
+            <button type="submit" class="boton-sec">Mover aquí</button>
+          </form>
+          <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/borrar" onsubmit="return confirm('¿Enviar esta carpeta a la papelera?')">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <button type="submit" class="boton-sec peligro">🗑️ Enviar a la papelera</button>
+          </form>
+        </div>
+      </details>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  <!-- Archivos -->
+  <h2 class="titulo-seccion">Archivos</h2>
+  {{if .Archivos}}
+  <div class="lista-archivos">
+    {{range .Archivos}}
+    <div class="fila-arch">
+      {{if .VerEnLinea}}
+      <a class="arch-principal" href="{{$.Prefijo}}/archivos/{{.ID}}/ver" target="_blank" rel="noopener">
+        <span class="arch-icono">{{.Icono}}</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">{{.TamanoTxt}}</span>
+      </a>
+      {{else}}
+      <a class="arch-principal" href="{{$.Prefijo}}/archivos/{{.ID}}/descargar">
+        <span class="arch-icono">{{.Icono}}</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">{{.TamanoTxt}}</span>
+      </a>
+      {{end}}
+      <details class="arch-acciones">
+        <summary class="boton-sec">Opciones</summary>
+        <div class="menu-acciones">
+          <a class="boton-sec" href="{{$.Prefijo}}/archivos/{{.ID}}/descargar">⬇️ Descargar</a>
+          <button type="button" class="boton-sec" data-compartir-tipo="fichero" data-compartir-id="{{.ID}}" data-compartir-titulo="{{.Nombre}}">🔗 Compartir</button>
+          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/renombrar" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <input type="text" name="nombre" value="{{.Nombre}}" maxlength="200" required>
+            <button type="submit" class="boton-sec">Renombrar</button>
+          </form>
+          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/mover" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <select name="destino">
+              <option value="0">Mis archivos (raíz)</option>
+              {{range $.TodasCarpetas}}<option value="{{.ID}}">{{.Ruta}}</option>{{end}}
+            </select>
+            <button type="submit" class="boton-sec">Mover aquí</button>
+          </form>
+          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/borrar" onsubmit="return confirm('¿Enviar este archivo a la papelera?')">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
+            <button type="submit" class="boton-sec peligro">🗑️ Enviar a la papelera</button>
+          </form>
+        </div>
+      </details>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio">Esta carpeta no tiene archivos todavía. Sube el primero con el botón de arriba.</p>
+  {{end}}
+
+</main>
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
+<script src="{{.Prefijo}}/estaticos/archivos.js"></script>
+{{template "pie" .}}

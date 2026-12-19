@@ -14,8 +14,9 @@
 //     El que la recibe la ve en «Compartido conmigo». El aislamiento se respeta: cada permiso se
 //     comprueba en el servidor en CADA acción.
 //
-// El «recurso» es (tipo_recurso, recurso_id). Hoy tipo_recurso es 'album' o 'foto'; el diseño
-// está pensado para añadir 'carpeta' y 'fichero' en la fase 4 sin cambiar las tablas ni este API.
+// El «recurso» es (tipo_recurso, recurso_id). tipo_recurso es 'album', 'foto', 'carpeta' o
+// 'fichero'. Las mismas tablas (enlaces_publicos, comparticiones) sirven para los cuatro: el
+// diseño de la fase 3 ya se pensó genérico y la fase 4 solo añade dos tipos más, sin tocarlas.
 package compartir
 
 import (
@@ -31,10 +32,12 @@ import (
 	"hispanube/internal/usuarios"
 )
 
-// Tipos de recurso (genérico; la fase 4 añadirá 'carpeta' y 'fichero').
+// Tipos de recurso (genérico). La fase 4 añade 'carpeta' y 'fichero'.
 const (
-	RecursoAlbum = "album"
-	RecursoFoto  = "foto"
+	RecursoAlbum   = "album"
+	RecursoFoto    = "foto"
+	RecursoCarpeta = "carpeta"
+	RecursoFichero = "fichero"
 )
 
 // Permisos.
@@ -275,7 +278,7 @@ type ComparticionVista struct {
 	Propietario   string
 	TipoRecurso   string
 	RecursoID     int64
-	Titulo        string // nombre del recurso (p. ej. del álbum)
+	Titulo        string // nombre del recurso (p. ej. del álbum o de la carpeta)
 	DestinoTipo   string
 	DestinoID     int64
 	Destino       string // nombre del usuario o del grupo
@@ -342,12 +345,16 @@ func listarComparticiones(ctx context.Context, bd *sql.DB, filtro string, args .
 	consulta := `
 		SELECT c.id, c.propietario_id, COALESCE(p.usuario,''), c.tipo_recurso, c.recurso_id,
 		       c.destino_tipo, c.destino_id, c.permiso, c.creado,
-		       COALESCE(a.nombre, '') AS titulo_album,
+		       COALESCE(a.nombre, '')  AS titulo_album,
+		       COALESCE(ca.nombre, '') AS titulo_carpeta,
+		       COALESCE(fi.nombre, '') AS titulo_fichero,
 		       COALESCE(du.usuario, '') AS destino_usuario,
 		       COALESCE(dg.nombre, '')  AS destino_grupo
 		  FROM comparticiones c
 		  LEFT JOIN usuarios p  ON p.id = c.propietario_id
-		  LEFT JOIN albumes  a  ON c.tipo_recurso = 'album' AND a.id = c.recurso_id
+		  LEFT JOIN albumes  a  ON c.tipo_recurso = 'album'   AND a.id  = c.recurso_id
+		  LEFT JOIN carpetas ca ON c.tipo_recurso = 'carpeta' AND ca.id = c.recurso_id
+		  LEFT JOIN archivos fi ON c.tipo_recurso = 'fichero' AND fi.id = c.recurso_id
 		  LEFT JOIN usuarios du ON c.destino_tipo = 'usuario' AND du.id = c.destino_id
 		  LEFT JOIN grupos   dg ON c.destino_tipo = 'grupo'   AND dg.id = c.destino_id ` +
 		filtro + ` ORDER BY c.id DESC`
@@ -359,15 +366,21 @@ func listarComparticiones(ctx context.Context, bd *sql.DB, filtro string, args .
 	var out []ComparticionVista
 	for filas.Next() {
 		var v ComparticionVista
-		var creado, tituloAlbum, destUsuario, destGrupo string
+		var creado, tituloAlbum, tituloCarpeta, tituloFichero, destUsuario, destGrupo string
 		if err := filas.Scan(&v.ID, &v.PropietarioID, &v.Propietario, &v.TipoRecurso, &v.RecursoID,
-			&v.DestinoTipo, &v.DestinoID, &v.Permiso, &creado, &tituloAlbum, &destUsuario, &destGrupo); err != nil {
+			&v.DestinoTipo, &v.DestinoID, &v.Permiso, &creado, &tituloAlbum, &tituloCarpeta,
+			&tituloFichero, &destUsuario, &destGrupo); err != nil {
 			return nil, err
 		}
 		v.Creado, _ = time.Parse(time.RFC3339, creado)
-		if v.TipoRecurso == RecursoAlbum {
+		switch v.TipoRecurso {
+		case RecursoAlbum:
 			v.Titulo = tituloAlbum
-		} else {
+		case RecursoCarpeta:
+			v.Titulo = tituloCarpeta
+		case RecursoFichero:
+			v.Titulo = tituloFichero
+		default:
 			v.Titulo = "Foto"
 		}
 		if v.DestinoTipo == DestinoUsuario {
@@ -401,7 +414,7 @@ func RevocarComparticion(ctx context.Context, bd *sql.DB, id, propietarioID int6
 }
 
 // =============================================================================================
-// «COMPARTIDO CONMIGO» y resolución de permisos
+// «COMPARTIDO CONMIGO» y resolución de permisos (ÁLBUMES Y FOTOS)
 // =============================================================================================
 
 // AlbumCompartido es un álbum que alguien ha compartido conmigo (directo o por un grupo).
@@ -582,8 +595,8 @@ func LimpiarRecurso(ctx context.Context, bd *sql.DB, tipoRecurso string, recurso
 // Ayudantes
 // =============================================================================================
 
-// tituloRecursoPropio comprueba que el recurso (álbum o foto) es del usuario y devuelve su
-// nombre visible. Error si no existe o no es suyo (no se comparte lo de otro).
+// tituloRecursoPropio comprueba que el recurso es del usuario y devuelve su nombre visible.
+// Error si no existe o no es suyo (no se comparte lo de otro).
 func tituloRecursoPropio(ctx context.Context, bd *sql.DB, usuarioID int64, tipoRecurso string, recursoID int64) (string, error) {
 	switch tipoRecurso {
 	case RecursoAlbum:
@@ -609,6 +622,31 @@ func tituloRecursoPropio(ctx context.Context, bd *sql.DB, usuarioID int64, tipoR
 		}
 		if strings.TrimSpace(nombre) == "" {
 			nombre = "Foto"
+		}
+		return nombre, nil
+	case RecursoCarpeta:
+		var nombre string
+		err := bd.QueryRowContext(ctx,
+			`SELECT nombre FROM carpetas WHERE id = ? AND usuario_id = ? AND borrado = 0`, recursoID, usuarioID).Scan(&nombre)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", errors.New("esa carpeta no existe o no es tuya")
+		}
+		if err != nil {
+			return "", err
+		}
+		return nombre, nil
+	case RecursoFichero:
+		var nombre string
+		err := bd.QueryRowContext(ctx,
+			`SELECT nombre FROM archivos WHERE id = ? AND usuario_id = ? AND borrado = 0`, recursoID, usuarioID).Scan(&nombre)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", errors.New("ese fichero no existe o no es tuyo")
+		}
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(nombre) == "" {
+			nombre = "Documento"
 		}
 		return nombre, nil
 	}

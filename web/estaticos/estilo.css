@@ -506,3 +506,49 @@ main.publico { max-width: 1100px; }
   .modal-caja select { background: #0f1b30; color: #e8eef7; border-color: #2c3e5c; }
   .comp-bloque, .fila-comp { background: #16233b; border-color: #2c3e5c; }
 }
+
+/* ===== ARCHIVOS, CARPETAS Y DOCUMENTOS (fase 4) ===========================================
+   Se añade al final de estilo.css. Reutiliza colores, botones y espacios ya existentes. */
+
+/* Migas de pan */
+.migas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 4px; font-size: 1.05rem; }
+.migas a { text-decoration: none; font-weight: 600; }
+.migas .sep { color: var(--suave); }
+
+.titulo-seccion { font-size: 1.3rem; margin: 22px 0 8px; }
+
+/* Formulario de nueva carpeta y subida por formulario */
+.form-nueva-carpeta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0 16px; }
+.form-nueva-carpeta input[type="text"] { font-size: 1.05rem; padding: 12px; border: 2px solid var(--borde); border-radius: 10px; min-width: 240px; flex: 1; }
+
+/* Lista de carpetas y ficheros (filas grandes, fáciles de tocar) */
+.lista-archivos { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 20px; }
+.fila-arch {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px;
+}
+.arch-principal {
+  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;
+  text-decoration: none; color: var(--texto);
+}
+.arch-icono { font-size: 1.6rem; flex: none; }
+.arch-nombre { font-weight: 600; word-break: break-word; }
+.arch-detalle { color: var(--suave); font-size: .95rem; margin-left: auto; white-space: nowrap; }
+
+/* Menú de opciones por fila (se abre con <details>) */
+.arch-acciones summary { list-style: none; }
+.arch-acciones summary::-webkit-details-marker { display: none; }
+.arch-acciones[open] summary { background: var(--azul-claro); }
+.menu-acciones { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; width: 100%; }
+.menu-acciones form { margin: 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.menu-acciones input[type="text"], .menu-acciones select { font-size: 1rem; padding: 10px; border: 1px solid var(--borde); border-radius: 8px; min-width: 180px; }
+
+/* Visor de documento (PDF) en la página pública de un fichero */
+.visor-doc { background: #fff; border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; margin: 16px 0; }
+.visor-doc iframe { width: 100%; height: 75vh; border: 0; display: block; }
+
+@media (prefers-color-scheme: dark) {
+  .fila-arch, .visor-doc { background: #16233b; border-color: #2c3e5c; }
+  .arch-principal { color: #e8eef7; }
+  .arch-acciones[open] summary { background: #12223c; }
+}

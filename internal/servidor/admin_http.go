@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"hispanube/internal/contrasenas"
-	"hispanube/internal/fotos"
 	"hispanube/internal/grupos"
 	"hispanube/internal/usuarios"
 )
@@ -82,7 +81,7 @@ func (s *Servidor) adminPaginaHandler(w http.ResponseWriter, r *http.Request) {
 	var usuariosVista []usuarioVista
 	for _, u := range lista {
 		uu := u
-		uso, _ := fotos.UsoBytes(ctx, s.bd, u.ID)
+		uso := s.usoTotalBytes(ctx, u.ID)
 		usuariosVista = append(usuariosVista, usuarioVista{
 			U:        uu,
 			UsoMB:    uso / (1024 * 1024),

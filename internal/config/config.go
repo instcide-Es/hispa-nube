@@ -25,6 +25,9 @@ type Config struct {
 	RutaOriginales string // originales intactos (disco grande)
 	RutaMiniaturas string // caché de miniaturas (regenerable)
 
+	// Fase 4: dónde viven los archivos/documentos (zona propia, separada de las fotos).
+	RutaArchivos string
+
 	// Cola de miniaturas «domada».
 	TrabajadoresMiniaturas int // cuántas miniaturas a la vez (pocas, la Pi comparte con Plex)
 
@@ -47,6 +50,7 @@ func valoresPorDefecto() Config {
 		RutaBD:                 "", // si queda vacío, se deriva de RutaDatos
 		RutaOriginales:         "/srv/hispa-nube/originales",
 		RutaMiniaturas:         "/srv/hispa-nube/miniaturas",
+		RutaArchivos:           "", // si queda vacío, se deriva de RutaOriginales (ver completar)
 		TrabajadoresMiniaturas: 1,
 		CuotaMBDefecto:         0, // 0 = sin límite (se puede poner un tope en el config)
 	}
@@ -96,6 +100,8 @@ func Cargar(ruta string) (Config, error) {
 			cfg.RutaOriginales = valor
 		case "ruta_miniaturas":
 			cfg.RutaMiniaturas = valor
+		case "ruta_archivos":
+			cfg.RutaArchivos = valor
 		case "trabajadores_miniaturas":
 			n, err := strconv.Atoi(valor)
 			if err != nil || n < 1 {
@@ -124,6 +130,11 @@ func Cargar(ruta string) (Config, error) {
 func completar(cfg Config) Config {
 	if cfg.RutaBD == "" {
 		cfg.RutaBD = filepath.Join(cfg.RutaDatos, "hispa-nube.db")
+	}
+	if cfg.RutaArchivos == "" {
+		// Por defecto, junto a los originales (misma zona de disco grande), pero en su propia
+		// carpeta «archivos» para no mezclarse con las fotos.
+		cfg.RutaArchivos = filepath.Join(filepath.Dir(cfg.RutaOriginales), "archivos")
 	}
 	if cfg.TrabajadoresMiniaturas < 1 {
 		cfg.TrabajadoresMiniaturas = 1

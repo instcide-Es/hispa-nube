@@ -1,0 +1,30 @@
+{{template "cabeza" .}}
+<header class="barra barra-publica">
+  <span class="marca">Hispa&nbsp;Nube</span>
+  <span class="quien">compartido contigo</span>
+</header>
+<main class="contenido publico" data-pagina="publico-fichero">
+  <div class="titulo-pagina">
+    <h1>{{.Icono}} {{.Nombre}}</h1>
+    <p class="sub">{{.TamanoTxt}} · {{if .PuedeDescargar}}puedes verlo y descargarlo{{else}}solo para ver{{end}}</p>
+  </div>
+
+  {{if .EsPDF}}
+  <div class="visor-doc">
+    <iframe src="{{.Base}}/a/ver/{{.FicheroID}}" title="{{.Nombre}}"></iframe>
+  </div>
+  {{else if .VerEnLinea}}
+  <div class="foto-sola">
+    <img src="{{.Base}}/a/ver/{{.FicheroID}}" alt="{{.Nombre}}">
+  </div>
+  {{else}}
+  <p class="vacio">Este tipo de archivo no se puede ver en el navegador.{{if .PuedeDescargar}} Descárgalo para abrirlo.{{end}}</p>
+  {{end}}
+
+  {{if .PuedeDescargar}}
+  <p class="acciones-foto">
+    <a class="boton-grande" href="{{.Base}}/a/descargar/{{.FicheroID}}">⬇️ Descargar</a>
+  </p>
+  {{end}}
+</main>
+{{template "pie" .}}

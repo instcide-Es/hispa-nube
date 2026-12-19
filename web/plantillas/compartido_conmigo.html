@@ -3,10 +3,11 @@
 <main class="contenido" data-pagina="compartido-conmigo">
   <div class="titulo-pagina">
     <h1>Compartido conmigo</h1>
-    <p class="sub">Álbumes que otras personas de la nube han compartido contigo.</p>
+    <p class="sub">Álbumes, carpetas y documentos que otras personas de la nube han compartido contigo.</p>
   </div>
 
   {{if .Albumes}}
+  <h2 class="titulo-seccion">Álbumes</h2>
   <div class="rejilla-albumes">
     {{range .Albumes}}
     <a class="carta-album" href="{{$.Prefijo}}/compartido/album/{{.AlbumID}}">
@@ -20,7 +21,44 @@
     </a>
     {{end}}
   </div>
-  {{else}}
+  {{end}}
+
+  {{if .Carpetas}}
+  <h2 class="titulo-seccion">Carpetas</h2>
+  <div class="lista-archivos">
+    {{range .Carpetas}}
+    <div class="fila-arch">
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/carpeta/{{.CarpetaID}}">
+        <span class="arch-icono">📁</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">de {{.Dueno}} · {{.NumSub}} carpeta(s) · {{.NumFich}} archivo(s) · {{if eq .Permiso "editar"}}puedes añadir{{else}}solo ver{{end}}</span>
+      </a>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .Ficheros}}
+  <h2 class="titulo-seccion">Documentos</h2>
+  <div class="lista-archivos">
+    {{range .Ficheros}}
+    <div class="fila-arch">
+      {{if .VerEnLinea}}
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/archivo/{{.ArchivoID}}/ver" target="_blank" rel="noopener">
+        <span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span><span class="arch-detalle">de {{.Dueno}} · {{.TamanoTxt}}</span>
+      </a>
+      {{else}}
+      <a class="arch-principal" href="{{$.Prefijo}}/compartido/archivo/{{.ArchivoID}}/descargar">
+        <span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span><span class="arch-detalle">de {{.Dueno}} · {{.TamanoTxt}}</span>
+      </a>
+      {{end}}
+      <a class="boton-sec" href="{{$.Prefijo}}/compartido/archivo/{{.ArchivoID}}/descargar">⬇️ Descargar</a>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if not (or .Albumes .Carpetas .Ficheros)}}
   <p class="vacio-grande">Todavía no te han compartido nada.</p>
   {{end}}
 </main>

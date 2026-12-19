@@ -1,0 +1,64 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="papelera">
+  <div class="titulo-pagina">
+    <h1>🗑️ Papelera</h1>
+    <p class="sub">Lo que has borrado. Puedes restaurarlo o quitarlo del todo. <a href="{{.Prefijo}}/archivos">Volver a mis archivos</a>.</p>
+  </div>
+
+  {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
+
+  {{if or .Carpetas .Archivos}}
+  <form method="post" action="{{.Prefijo}}/papelera/vaciar" onsubmit="return confirm('¿Vaciar la papelera? Esto borra DEFINITIVAMENTE todo lo que hay aquí.')" class="herramientas">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
+  </form>
+  {{end}}
+
+  {{if .Carpetas}}
+  <h2 class="titulo-seccion">Carpetas</h2>
+  <div class="lista-archivos">
+    {{range .Carpetas}}
+    <div class="fila-arch">
+      <span class="arch-principal"><span class="arch-icono">📁</span><span class="arch-nombre">{{.Nombre}}</span></span>
+      <div class="menu-acciones">
+        <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/restaurar">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec">♻️ Restaurar</button>
+        </form>
+        <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE esta carpeta y todo lo que contiene?')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Borrar del todo</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .Archivos}}
+  <h2 class="titulo-seccion">Archivos</h2>
+  <div class="lista-archivos">
+    {{range .Archivos}}
+    <div class="fila-arch">
+      <span class="arch-principal"><span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span><span class="arch-detalle">{{.TamanoTxt}}</span></span>
+      <div class="menu-acciones">
+        <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/restaurar">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec">♻️ Restaurar</button>
+        </form>
+        <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE este archivo?')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Borrar del todo</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if not (or .Carpetas .Archivos)}}
+  <p class="vacio-grande">La papelera está vacía.</p>
+  {{end}}
+</main>
+{{template "pie" .}}
