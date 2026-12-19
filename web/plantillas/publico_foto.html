@@ -1,0 +1,20 @@
+{{template "cabeza" .}}
+<header class="barra barra-publica">
+  <span class="marca">Hispa&nbsp;Nube</span>
+  <span class="quien">compartido contigo</span>
+</header>
+<main class="contenido publico" data-pagina="publico-foto"
+      data-base="{{.Base}}" data-id="{{.FotoID}}" data-descargar="{{if .PuedeDescargar}}1{{else}}0{{end}}">
+  <div class="titulo-pagina">
+    <h1>{{.Titulo}}</h1>
+    <p class="sub">{{if .PuedeDescargar}}Puedes verla y descargarla.{{else}}Solo para ver.{{end}}</p>
+  </div>
+  <div class="foto-sola">
+    <img src="{{.Base}}/ver/{{.FotoID}}" alt="{{.Titulo}}">
+  </div>
+  <p class="acciones-foto">
+    <a id="pub-descargar" class="boton-grande" href="#" hidden>⬇️ Descargar</a>
+  </p>
+</main>
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
+{{template "pie" .}}

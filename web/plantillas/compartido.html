@@ -1,0 +1,51 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="compartido">
+  <div class="titulo-pagina">
+    <h1>Compartido</h1>
+    <p class="sub">Lo que has compartido. Puedes copiar un enlace o dejar de compartir cuando quieras.</p>
+  </div>
+
+  <section class="bloque-admin">
+    <h2>🔗 Enlaces públicos (para gente sin cuenta)</h2>
+    {{if .Enlaces}}
+      {{range .Enlaces}}
+      <div class="fila-comp">
+        <div class="comp-datos">
+          <strong>{{.Titulo}}</strong>
+          <span class="chip">{{if eq .Permiso "descargar"}}ver y descargar{{else}}solo ver{{end}}</span>
+          {{if .TieneClave}}<span class="chip">🔒 con contraseña</span>{{end}}
+          {{if .Caducado}}<span class="chip chip-off">caducado</span>{{else if not .Caduca.IsZero}}<span class="chip">caduca el {{fecha .Caduca}}</span>{{else}}<span class="chip chip-ok">sin caducidad</span>{{end}}
+          <div class="comp-url">
+            <input type="text" readonly value="{{$.Base}}/c/{{.Token}}">
+            <button type="button" class="boton-sec" data-copiar>Copiar</button>
+          </div>
+        </div>
+        <button type="button" class="boton-sec peligro" data-revocar-enlace="{{.ID}}">Dejar de compartir</button>
+      </div>
+      {{end}}
+    {{else}}
+      <p class="vacio">Todavía no has creado ningún enlace. Entra en un álbum o una foto y pulsa «Compartir».</p>
+    {{end}}
+  </section>
+
+  <section class="bloque-admin">
+    <h2>👥 Compartido con personas y grupos</h2>
+    {{if .Comparticiones}}
+      {{range .Comparticiones}}
+      <div class="fila-comp">
+        <div class="comp-datos">
+          <strong>{{.Titulo}}</strong>
+          → {{if eq .DestinoTipo "grupo"}}grupo{{else}}persona{{end}} <b>{{.Destino}}</b>
+          <span class="chip">{{if eq .Permiso "editar"}}puede editar{{else}}puede ver{{end}}</span>
+        </div>
+        <button type="button" class="boton-sec peligro" data-revocar-comparticion="{{.ID}}">Dejar de compartir</button>
+      </div>
+      {{end}}
+    {{else}}
+      <p class="vacio">Todavía no has compartido nada con nadie de la nube.</p>
+    {{end}}
+  </section>
+</main>
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
+{{template "pie" .}}

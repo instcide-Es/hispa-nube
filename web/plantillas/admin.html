@@ -6,6 +6,8 @@
     <p class="sub">Gestiona las cuentas y los grupos de tu nube. Las cuentas se crean solo aquí: nadie puede registrarse por su cuenta.</p>
   </div>
 
+  <p><a class="boton-sec" href="{{.Prefijo}}/admin/compartido">🔗 Ver y revocar lo compartido (de todos)</a></p>
+
   {{if .Aviso}}<div class="aviso-ok" role="status">✅ {{.Aviso}}</div>{{end}}
   {{if .Error}}<div class="aviso-mal" role="alert">⚠️ {{.Error}}</div>{{end}}
 

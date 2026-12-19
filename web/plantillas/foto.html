@@ -13,6 +13,10 @@
       <img src="{{.Prefijo}}/miniatura/{{.ID}}?t=grande" alt="{{.Nombre}}">
     {{end}}
   </div>
-  <p><a class="boton-grande" href="{{.Prefijo}}/descargar/{{.ID}}">⬇️ Descargar original</a></p>
+  <p class="acciones-foto">
+    <a class="boton-grande" href="{{.Prefijo}}/descargar/{{.ID}}">⬇️ Descargar original</a>
+    <button type="button" class="boton-sec" data-compartir-tipo="foto" data-compartir-id="{{.ID}}" data-compartir-titulo="{{.Nombre}}">🔗 Compartir</button>
+  </p>
 </main>
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
 {{template "pie" .}}

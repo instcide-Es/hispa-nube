@@ -1,0 +1,27 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="compartido-conmigo">
+  <div class="titulo-pagina">
+    <h1>Compartido conmigo</h1>
+    <p class="sub">Álbumes que otras personas de la nube han compartido contigo.</p>
+  </div>
+
+  {{if .Albumes}}
+  <div class="rejilla-albumes">
+    {{range .Albumes}}
+    <a class="carta-album" href="{{$.Prefijo}}/compartido/album/{{.AlbumID}}">
+      <div class="portada">
+        {{if .PortadaID}}<img loading="lazy" src="{{$.Prefijo}}/compartido/miniatura/{{.PortadaID}}?t=rejilla" alt="">{{end}}
+      </div>
+      <div class="pie-album">
+        <b>{{.Nombre}}</b>
+        <span>de {{.Dueno}} · {{.NumFotos}} foto(s) · {{if eq .Permiso "editar"}}puedes editar{{else}}solo ver{{end}}</span>
+      </div>
+    </a>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio-grande">Todavía no te han compartido nada.</p>
+  {{end}}
+</main>
+{{template "pie" .}}

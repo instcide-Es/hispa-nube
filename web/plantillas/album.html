@@ -8,6 +8,7 @@
   </div>
 
   <div class="herramientas">
+    <button type="button" class="boton-grande" data-compartir-tipo="album" data-compartir-id="{{.AlbumID}}" data-compartir-titulo="{{.Nombre}}">🔗 Compartir</button>
     <button type="button" id="btn-seleccionar" class="boton-sec">Seleccionar para quitar</button>
     <button type="button" id="btn-borrar-album" class="boton-sec peligro">🗑️ Borrar álbum</button>
   </div>
@@ -38,4 +39,5 @@
 </div>
 
 <script src="{{.Prefijo}}/estaticos/app.js"></script>
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
 {{template "pie" .}}

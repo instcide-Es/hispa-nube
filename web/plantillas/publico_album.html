@@ -1,0 +1,41 @@
+{{template "cabeza" .}}
+<header class="barra barra-publica">
+  <span class="marca">Hispa&nbsp;Nube</span>
+  <span class="quien">compartido contigo</span>
+</header>
+<main class="contenido publico" data-pagina="publico-album"
+      data-base="{{.Base}}" data-descargar="{{if .PuedeDescargar}}1{{else}}0{{end}}">
+  <div class="titulo-pagina">
+    <h1>{{.Titulo}}</h1>
+    <p class="sub">{{.NumFotos}} elemento(s){{if .PuedeDescargar}} · puedes verlos y descargarlos{{else}} · solo para ver{{end}}</p>
+  </div>
+
+  {{if .Fotos}}
+  <div id="rejilla-publica" class="rejilla">
+    {{range .Fotos}}
+    <a class="celda" href="{{$.Base}}/ver/{{.ID}}" data-id="{{.ID}}"{{if eq .Tipo "video"}} data-video="1"{{end}}>
+      <img loading="lazy" src="{{$.Base}}/m/{{.ID}}?t=rejilla" alt="">
+      {{if eq .Tipo "video"}}<span class="marca-video">▶</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio-grande">No hay nada que mostrar aquí.</p>
+  {{end}}
+</main>
+
+<div id="visor" class="visor" hidden>
+  <button class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar">✕</button>
+  <button class="visor-nav visor-ant" id="visor-ant" aria-label="Anterior">‹</button>
+  <div class="visor-medio" id="visor-medio"></div>
+  <button class="visor-nav visor-sig" id="visor-sig" aria-label="Siguiente">›</button>
+  <div class="visor-pie">
+    <span></span>
+    <span class="visor-acciones">
+      <a id="visor-descargar" class="boton-sec" href="#" hidden>⬇️ Descargar</a>
+    </span>
+  </div>
+</div>
+
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
+{{template "pie" .}}

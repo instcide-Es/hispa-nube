@@ -1,0 +1,36 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="compartido-album" data-album="{{.AlbumID}}" data-editar="{{if .PuedeEditar}}1{{else}}0{{end}}">
+  <div class="titulo-pagina">
+    <a href="{{.Prefijo}}/compartido-conmigo" class="volver">‹ Compartido conmigo</a>
+    <h1>{{.Nombre}}</h1>
+    <p class="sub">de {{.Dueno}} · <span id="recuento-album"></span></p>
+  </div>
+
+  {{if .PuedeEditar}}
+  <div class="herramientas">
+    <button type="button" id="btn-anadir-mias" class="boton-grande">➕ Añadir mis fotos</button>
+    <button type="button" id="btn-quitar-modo" class="boton-sec">Quitar fotos</button>
+    <button type="button" id="btn-quitar-aplicar" class="boton-sec peligro" hidden>Quitar las seleccionadas</button>
+  </div>
+  {{end}}
+
+  <div id="linea" class="rejilla-fotos"></div>
+  <p id="album-vacio" class="vacio-grande" hidden>Este álbum está vacío.</p>
+</main>
+
+<div id="visor" class="visor" hidden>
+  <button class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar">✕</button>
+  <button class="visor-nav visor-ant" id="visor-ant" aria-label="Anterior">‹</button>
+  <div class="visor-medio" id="visor-medio"></div>
+  <button class="visor-nav visor-sig" id="visor-sig" aria-label="Siguiente">›</button>
+  <div class="visor-pie">
+    <span></span>
+    <span class="visor-acciones">
+      <a id="visor-descargar" class="boton-sec" href="#">⬇️ Descargar</a>
+    </span>
+  </div>
+</div>
+
+<script src="{{.Prefijo}}/estaticos/compartir.js"></script>
+{{template "pie" .}}

@@ -446,3 +446,63 @@ a { color: var(--azul-oscuro); }
 .qr-caja { display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center; background:#fff; border:1px solid #d9e2ec; border-radius:12px; padding:1.2rem; margin:1rem 0; }
 .qr-img { width:320px; height:320px; max-width:80vw; image-rendering:pixelated; border:1px solid #eef2f7; }
 .qr-pasos { font-size:1.15rem; line-height:1.9; }
+
+/* ===== COMPARTIR (fase 3) ===================================================================
+   Se añade al final de estilo.css. Reutiliza los colores, botones y rejillas ya existentes. */
+
+/* Modal genérico (compartir, picker) */
+.modal-fondo {
+  position: fixed; inset: 0; background: rgba(8, 14, 26, .8);
+  display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px;
+}
+.modal-caja {
+  background: #fff; color: #15223b; width: 100%; max-width: 480px; max-height: 88vh;
+  overflow: auto; border-radius: 16px; padding: 22px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}
+.modal-caja h2 { margin-top: 0; }
+.modal-caja h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.modal-caja label { display: block; margin: 10px 0 4px; font-weight: 600; }
+.modal-caja input[type="text"], .modal-caja input[type="number"], .modal-caja input[type="password"],
+.modal-caja select {
+  width: 100%; padding: 10px; font-size: 1rem; border: 1px solid #c3cee0; border-radius: 10px; box-sizing: border-box;
+}
+.comp-bloque { border: 1px solid #e2e8f3; border-radius: 12px; padding: 14px; margin: 14px 0; }
+.comp-bloque .boton-grande { margin-top: 12px; }
+.comp-url { display: flex; gap: 8px; margin-top: 8px; }
+.comp-url input { flex: 1; min-width: 0; }
+
+/* Página «Compartido» y admin: filas de enlaces/comparticiones */
+.fila-comp {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px; border: 1px solid #e2e8f3; border-radius: 12px; margin: 10px 0; background: #fff;
+}
+.comp-datos { min-width: 0; flex: 1; }
+.comp-datos strong { display: inline-block; margin-right: 6px; }
+.comp-datos .comp-url { margin-top: 8px; }
+
+/* Aviso flotante (toast) */
+.aviso-flotante {
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+  background: #0d47a1; color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 90;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3); font-weight: 600; max-width: 90%;
+}
+
+/* Barra de las páginas públicas (sin menú ni datos del dueño) */
+.barra-publica { justify-content: space-between; }
+.barra-publica .quien { opacity: .85; }
+main.publico { max-width: 1100px; }
+
+/* Picker de fotos propias para añadir a un álbum compartido */
+.rejilla.picker { max-height: 55vh; overflow: auto; margin-top: 10px; }
+.picker-pie { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* Acciones bajo una foto */
+.acciones-foto { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+/* Celdas en modo selección (reutiliza .sel que ya existe para la cuadrícula) */
+@media (prefers-color-scheme: dark) {
+  .modal-caja { background: #16233b; color: #e8eef7; }
+  .modal-caja input[type="text"], .modal-caja input[type="number"], .modal-caja input[type="password"],
+  .modal-caja select { background: #0f1b30; color: #e8eef7; border-color: #2c3e5c; }
+  .comp-bloque, .fila-comp { background: #16233b; border-color: #2c3e5c; }
+}

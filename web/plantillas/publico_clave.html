@@ -1,0 +1,16 @@
+{{template "cabeza" .}}
+<main class="acceso">
+  <div class="tarjeta-acceso">
+    <h1>Hispa&nbsp;Nube</h1>
+    <p class="lema">Alguien ha compartido esto contigo.</p>
+    <p class="sub">Esta carpeta compartida está protegida con una contraseña. Pídesela a quien te pasó el enlace.</p>
+    {{if .Error}}<p class="aviso-error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="{{.Base}}/clave" class="formulario">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label for="clave">Contraseña</label>
+      <input id="clave" name="clave" type="password" autocomplete="off" autofocus required>
+      <button type="submit" class="boton-grande">Ver lo compartido</button>
+    </form>
+  </div>
+</main>
+{{template "pie" .}}

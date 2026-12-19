@@ -28,8 +28,8 @@ import (
 	"hispanube/web"
 )
 
-// Version del servidor. Fase 2 (API para la app Android con copia automática).
-const Version = "0.3.0"
+// Version del servidor. Fase 3 (compartir: enlaces públicos + comparticiones con usuarios/grupos).
+const Version = "0.4.0"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -45,21 +45,35 @@ const (
 
 // Servidor agrupa las dependencias de la aplicación web.
 type Servidor struct {
-	cfg         config.Config
-	bd          *sql.DB
-	registro    *slog.Logger
-	plantillas  *template.Template
-	inicio      time.Time
-	cola        *cola.Cola
-	ingesta     fotos.Ingesta
-	frenoIP     *ratelimit.Freno
-	frenoCuenta *ratelimit.Freno
-	frenoAdmin  *ratelimit.Freno
+	cfg              config.Config
+	bd               *sql.DB
+	registro         *slog.Logger
+	plantillas       *template.Template
+	inicio           time.Time
+	cola             *cola.Cola
+	ingesta          fotos.Ingesta
+	frenoIP          *ratelimit.Freno
+	frenoCuenta      *ratelimit.Freno
+	frenoAdmin       *ratelimit.Freno
+	frenoClavePublica *ratelimit.Freno // intentos de contraseña de enlaces públicos
+	frenoPublico     *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
+}
+
+// funcionesPlantilla son ayudantes disponibles en las plantillas (formato de fechas en español).
+var funcionesPlantilla = template.FuncMap{
+	"fecha": func(t time.Time) string {
+		if t.IsZero() {
+			return ""
+		}
+		meses := []string{"", "enero", "febrero", "marzo", "abril", "mayo", "junio",
+			"julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
+		return itoa(t.Day()) + " de " + meses[int(t.Month())] + " de " + itoa(t.Year())
+	},
 }
 
 // Nuevo construye el servidor con sus plantillas, la cola de miniaturas y los frenos.
 func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
-	plantillas := template.Must(template.ParseFS(web.Plantillas, "plantillas/*.html"))
+	plantillas := template.Must(template.New("").Funcs(funcionesPlantilla).ParseFS(web.Plantillas, "plantillas/*.html"))
 	return &Servidor{
 		cfg:        cfg,
 		bd:         bd,
@@ -73,6 +87,10 @@ func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
 		frenoCuenta: ratelimit.Nuevo(8, 15*time.Minute, 15*time.Minute),
 		// Freno suave de las acciones del panel (ya autenticadas como admin): evita abusos.
 		frenoAdmin: ratelimit.Nuevo(60, 5*time.Minute, 5*time.Minute),
+		// Contraseña de los enlaces públicos: frena el probar contraseñas por IP.
+		frenoClavePublica: ratelimit.Nuevo(10, 15*time.Minute, 15*time.Minute),
+		// Medios públicos: tope generoso por IP (una galería carga muchas miniaturas de golpe).
+		frenoPublico: ratelimit.Nuevo(600, time.Minute, time.Minute),
 	}
 }
 
@@ -93,6 +111,8 @@ func (s *Servidor) mantenimiento(ctx context.Context) {
 			_ = sesiones.LimpiarCaducadas(ctx, s.bd)
 			s.frenoIP.Limpiar()
 			s.frenoCuenta.Limpiar()
+			s.frenoClavePublica.Limpiar()
+			s.frenoPublico.Limpiar()
 		}
 	}
 }
@@ -106,6 +126,14 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.HandleFunc("GET /{$}", s.raizHandler)
 	mux.HandleFunc("GET /acceder", s.accederFormHandler)
 	mux.HandleFunc("POST /acceder", s.accederHacerHandler)
+
+	// Enlaces públicos (compartir con gente SIN cuenta). Son las ÚNICAS páginas sin login además
+	// de /acceder, /salud y /emparejar. No pasan por conAuth.
+	mux.HandleFunc("GET /c/{token}", s.publicoPaginaHandler)
+	mux.HandleFunc("POST /c/{token}/clave", s.publicoClaveHandler)
+	mux.HandleFunc("GET /c/{token}/m/{id}", s.publicoMiniaturaHandler)
+	mux.HandleFunc("GET /c/{token}/ver/{id}", s.publicoVerHandler)
+	mux.HandleFunc("GET /c/{token}/d/{id}", s.publicoDescargarHandler)
 
 	sub, _ := fs.Sub(web.Estaticos, "estaticos")
 	mux.Handle("GET /estaticos/", http.StripPrefix("/estaticos/", http.FileServer(http.FS(sub))))
@@ -131,6 +159,22 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /api/albumes/{id}/fotos", s.conAuth(s.apiAnadirAlbumHandler))
 	mux.Handle("POST /api/albumes/{id}/quitar", s.conAuth(s.apiQuitarAlbumHandler))
 	mux.Handle("POST /api/albumes/{id}/borrar", s.conAuth(s.apiBorrarAlbumHandler))
+
+	// --- Compartir (fase 3) -----------------------------------------------------------------
+	mux.Handle("GET /compartido", s.conAuth(s.compartidoPaginaHandler))
+	mux.Handle("GET /compartido-conmigo", s.conAuth(s.compartidoConmigoPaginaHandler))
+	mux.Handle("GET /compartido/album/{id}", s.conAuth(s.compartidoAlbumPaginaHandler))
+	mux.Handle("GET /api/compartido/album/{id}/fotos", s.conAuth(s.apiCompartidoAlbumFotosHandler))
+	mux.Handle("POST /api/compartido/album/{id}/anadir", s.conAuth(s.apiCompartidoAnadirHandler))
+	mux.Handle("POST /api/compartido/album/{id}/quitar", s.conAuth(s.apiCompartidoQuitarHandler))
+	mux.Handle("GET /compartido/miniatura/{id}", s.conAuth(s.compartidoMiniaturaHandler))
+	mux.Handle("GET /compartido/original/{id}", s.conAuth(s.compartidoOriginalHandler))
+	mux.Handle("GET /compartido/descargar/{id}", s.conAuth(s.compartidoDescargarHandler))
+	mux.Handle("GET /api/compartir/destinos", s.conAuth(s.apiDestinosHandler))
+	mux.Handle("POST /api/compartir/enlace", s.conAuth(s.apiCrearEnlaceHandler))
+	mux.Handle("POST /api/compartir/enlace/{id}/revocar", s.conAuth(s.apiRevocarEnlaceHandler))
+	mux.Handle("POST /api/compartir/usuario", s.conAuth(s.apiCompartirHandler))
+	mux.Handle("POST /api/compartir/{id}/revocar", s.conAuth(s.apiRevocarComparticionHandler))
 
 	// --- API de la app Android (fase 2): copia automática -----------------------------------
 	// Se autentica con token «Bearer» (no cookies), por eso se salta el CSRF (ver conCSRF).
@@ -162,6 +206,9 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /admin/grupos/{id}/borrar", s.conAdmin(s.adminBorrarGrupoHandler))
 	mux.Handle("POST /admin/grupos/{id}/anadir", s.conAdmin(s.adminAnadirAGrupoHandler))
 	mux.Handle("POST /admin/grupos/{id}/quitar", s.conAdmin(s.adminQuitarDeGrupoHandler))
+	mux.Handle("GET /admin/compartido", s.conAdmin(s.adminCompartidoPaginaHandler))
+	mux.Handle("POST /admin/compartido/enlace/{id}/revocar", s.conAdmin(s.adminRevocarEnlaceHandler))
+	mux.Handle("POST /admin/compartido/comparticion/{id}/revocar", s.conAdmin(s.adminRevocarComparticionHandler))
 
 	return s.conRegistro(s.conCSRF(mux))
 }
@@ -367,10 +414,13 @@ func esMetodoInseguro(m string) bool {
 }
 
 func esPagina(ruta string) bool {
-	if ruta == "/fotos" || ruta == "/subir" || ruta == "/albumes" || ruta == "/admin" || ruta == "/conectar-movil" {
+	switch ruta {
+	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil",
+		"/compartido", "/compartido-conmigo", "/admin/compartido":
 		return true
 	}
-	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/")
+	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/") ||
+		strings.HasPrefix(ruta, "/compartido/album/")
 }
 
 func esHTTPS(r *http.Request) bool {

@@ -1,0 +1,51 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="admin-compartido">
+  <div class="titulo-pagina">
+    <a href="{{.Prefijo}}/admin" class="volver">‹ Administración</a>
+    <h1>Compartido (todos)</h1>
+    <p class="sub">Todo lo que se comparte en la nube. El administrador puede revocar cualquier cosa.</p>
+  </div>
+
+  <section class="bloque-admin">
+    <h2>🔗 Enlaces públicos</h2>
+    {{if .Enlaces}}
+      {{range .Enlaces}}
+      <div class="fila-comp">
+        <div class="comp-datos">
+          <strong>{{.Titulo}}</strong>
+          <span class="chip">de {{.UsuarioNombre}}</span>
+          <span class="chip">{{if eq .Permiso "descargar"}}ver y descargar{{else}}solo ver{{end}}</span>
+          {{if .TieneClave}}<span class="chip">🔒</span>{{end}}
+          {{if .Caducado}}<span class="chip chip-off">caducado</span>{{else if not .Caduca.IsZero}}<span class="chip">caduca el {{fecha .Caduca}}</span>{{end}}
+        </div>
+        <form method="post" action="{{$.Prefijo}}/admin/compartido/enlace/{{.ID}}/revocar">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Revocar</button>
+        </form>
+      </div>
+      {{end}}
+    {{else}}<p class="vacio">No hay enlaces públicos.</p>{{end}}
+  </section>
+
+  <section class="bloque-admin">
+    <h2>👥 Comparticiones con personas y grupos</h2>
+    {{if .Comparticiones}}
+      {{range .Comparticiones}}
+      <div class="fila-comp">
+        <div class="comp-datos">
+          <strong>{{.Titulo}}</strong>
+          <span class="chip">de {{.Propietario}}</span>
+          → {{if eq .DestinoTipo "grupo"}}grupo{{else}}persona{{end}} <b>{{.Destino}}</b>
+          <span class="chip">{{if eq .Permiso "editar"}}editar{{else}}ver{{end}}</span>
+        </div>
+        <form method="post" action="{{$.Prefijo}}/admin/compartido/comparticion/{{.ID}}/revocar">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Revocar</button>
+        </form>
+      </div>
+      {{end}}
+    {{else}}<p class="vacio">No hay comparticiones.</p>{{end}}
+  </section>
+</main>
+{{template "pie" .}}
