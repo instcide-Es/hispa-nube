@@ -21,7 +21,7 @@ object Sincronizador {
 
     /** Ejecuta una pasada de copia. Lanza IOException si falla la red (para reintentar luego). */
     fun sincronizar(ctx: Context, progreso: (EstadoCopia) -> Unit): EstadoCopia {
-        val url = Ajustes.servidorUrl
+        val url = Ajustes.servidorEfectivo
         val token = AlmacenSeguro.leerToken(ctx)
         if (url.isBlank() || token == null) {
             return EstadoCopia(0, 0, "Entra en tu nube desde Ajustes")

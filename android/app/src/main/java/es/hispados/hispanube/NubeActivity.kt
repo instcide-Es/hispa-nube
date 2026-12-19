@@ -25,19 +25,24 @@ class NubeActivity : AppCompatActivity() {
         val tCuenta = findViewById<TextView>(R.id.cuenta_nube)
 
         findViewById<Button>(R.id.boton_abrir_web).setOnClickListener {
-            val url = Ajustes.servidorUrl
+            val url = Ajustes.servidorEfectivo
             if (url.isBlank()) {
                 tCuenta.text = "Falta la dirección del servidor (configúrala en Ajustes)."
             } else {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url + "/fotos")))
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$url/fotos")))
+                } catch (e: Exception) {
+                    // Por si el móvil no tuviera ningún navegador: avisar en vez de no hacer nada.
+                    tCuenta.text = "No encuentro un navegador para abrir la nube. Instala uno (por ejemplo Chrome)."
+                }
             }
         }
 
-        if (AlmacenSeguro.haySesion(this) && Ajustes.servidorUrl.isNotBlank()) {
+        if (AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()) {
             lifecycleScope.launch {
                 val n = withContext(Dispatchers.IO) {
                     try {
-                        ApiCliente(Ajustes.servidorUrl, AlmacenSeguro.leerToken(applicationContext)).resumenEnNube()
+                        ApiCliente(Ajustes.servidorEfectivo, AlmacenSeguro.leerToken(applicationContext)).resumenEnNube()
                     } catch (e: Exception) { -1L }
                 }
                 tCuenta.text = if (n >= 0) "En tu nube hay $n fotos y vídeos guardados."

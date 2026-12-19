@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -35,6 +36,7 @@ class AjustesActivity : AppCompatActivity() {
     private lateinit var bSalir: Button
     private lateinit var cWifi: CheckBox
     private lateinit var cont: LinearLayout
+    private lateinit var pBar: ProgressBar
     private val checksCarpetas = ArrayList<Pair<String, CheckBox>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,8 +50,11 @@ class AjustesActivity : AppCompatActivity() {
         bSalir = findViewById(R.id.boton_salir)
         cWifi = findViewById(R.id.solo_wifi)
         cont = findViewById(R.id.carpetas)
+        pBar = findViewById(R.id.progreso)
 
-        eUrl.setText(Ajustes.servidorUrl)
+        // Prefijamos la dirección sugerida (si no hay una guardada) para que el usuario no tenga
+        // que escribirla: así el botón «Entrar» ya funciona sin más pasos.
+        eUrl.setText(Ajustes.servidorEfectivo)
         cWifi.isChecked = Ajustes.soloWifi
 
         bEntrar.setOnClickListener { entrar() }
@@ -120,7 +125,8 @@ class AjustesActivity : AppCompatActivity() {
         }
         Ajustes.servidorUrl = url
         bEntrar.isEnabled = false
-        tSesion.text = "Entrando…"
+        pBar.visibility = ProgressBar.VISIBLE
+        tSesion.text = "Entrando… espera unos segundos."
         lifecycleScope.launch {
             try {
                 val disp = Build.MANUFACTURER + " " + Build.MODEL
@@ -131,10 +137,13 @@ class AjustesActivity : AppCompatActivity() {
                 Toast.makeText(this@AjustesActivity, "¡Listo! Ya has entrado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {
-                tSesion.text = e.message ?: "No se pudo entrar."
+                // Error de lógica (p. ej. usuario/contraseña): mensaje claro del servidor.
+                tSesion.text = "⚠ " + (e.message ?: "Usuario o contraseña incorrectos.")
             } catch (e: Exception) {
-                tSesion.text = "No se pudo conectar. Revisa la dirección y la red."
+                // No hubo respuesta del servidor: mensaje claro, nunca quedarse mudo.
+                tSesion.text = "⚠ No puedo conectar con el servidor.\nRevisa la dirección y tu conexión a internet."
             } finally {
+                pBar.visibility = ProgressBar.GONE
                 bEntrar.isEnabled = true
             }
         }

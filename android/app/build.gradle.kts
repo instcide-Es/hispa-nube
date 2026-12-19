@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Dirección del servidor que viene SUGERIDA de fábrica. NO se escribe en el repositorio: se pasa
+// al compilar con -PhnUrl=... (o la variable de entorno HN_URL). Si no se pasa, queda vacía y el
+// usuario la escribe en Ajustes. Así el código abierto no lleva la dirección de ninguna casa.
+val urlDefecto = (project.findProperty("hnUrl") as String?) ?: System.getenv("HN_URL") ?: ""
+
 android {
     namespace = "es.hispados.hispanube"
     compileSdk = 36
@@ -11,8 +16,13 @@ android {
         applicationId = "es.hispados.hispanube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+        buildConfigField("String", "URL_DEFECTO", "\"$urlDefecto\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

@@ -25,6 +25,11 @@ object Ajustes {
         get() = p(ctxGlobal).getString(K_URL, "") ?: ""
         set(v) { p(ctxGlobal).edit().putString(K_URL, v.trim().trimEnd('/')).apply() }
 
+    /** La dirección a usar de verdad: la que guardó el usuario o, si está vacía, la sugerida
+     *  de fábrica (BuildConfig.URL_DEFECTO, que en el repo público va vacía). */
+    val servidorEfectivo: String
+        get() = servidorUrl.ifBlank { BuildConfig.URL_DEFECTO }
+
     var soloWifi: Boolean
         get() = p(ctxGlobal).getBoolean(K_SOLO_WIFI, true)
         set(v) { p(ctxGlobal).edit().putBoolean(K_SOLO_WIFI, v).apply() }

@@ -14,7 +14,7 @@
             android:text="Dirección de tu nube" android:textSize="18sp" android:paddingTop="8dp" />
         <EditText android:id="@+id/url"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="https://tu-servidor/nube" android:textSize="18sp"
+            android:hint="https://tu-servidor" android:textSize="18sp"
             android:inputType="textUri" android:autofillHints="" />
 
         <View android:layout_width="match_parent" android:layout_height="1dp"
@@ -33,6 +33,10 @@
         <Button android:id="@+id/boton_entrar"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Entrar" android:textSize="18sp" />
+        <ProgressBar android:id="@+id/progreso"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:visibility="gone"
+            android:layout_marginTop="8dp" />
         <Button android:id="@+id/boton_salir"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Cerrar sesión" android:textSize="18sp" />

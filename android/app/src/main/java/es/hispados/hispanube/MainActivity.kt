@@ -56,10 +56,15 @@ class MainActivity : AppCompatActivity() {
         bBateria = findViewById(R.id.boton_bateria)
 
         bCopia.setOnClickListener {
-            if (Ajustes.copiaActiva) desactivarCopia() else intentarActivar()
+            val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+            when {
+                !sesion -> irAjustes()            // primero hay que entrar en la nube
+                Ajustes.copiaActiva -> desactivarCopia()
+                else -> intentarActivar()
+            }
         }
         findViewById<Button>(R.id.boton_ahora).setOnClickListener {
-            if (AlmacenSeguro.haySesion(this) && Ajustes.servidorUrl.isNotBlank()) {
+            if (AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()) {
                 Programador.copiarAhora(this)
                 tMensaje.text = "Buscando fotos nuevas…"
             } else irAjustes()
@@ -79,9 +84,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refrescar() {
-        val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorUrl.isNotBlank()
-        bCopia.text = if (Ajustes.copiaActiva) "Desactivar la copia automática"
-        else "Activar la copia automática"
+        val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+        bCopia.text = when {
+            !sesion -> "Entrar en mi nube"
+            Ajustes.copiaActiva -> "Desactivar la copia automática"
+            else -> "Activar la copia automática"
+        }
 
         tEstado.text = when {
             !sesion -> getString(R.string.estado_sin_sesion)
@@ -139,7 +147,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun intentarActivar() {
-        if (!AlmacenSeguro.haySesion(this) || Ajustes.servidorUrl.isBlank()) { irAjustes(); return }
+        if (!AlmacenSeguro.haySesion(this) || Ajustes.servidorEfectivo.isBlank()) { irAjustes(); return }
         if (!tienePermisoFotos()) { pedirPermisos.launch(permisosNecesarios()); return }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
