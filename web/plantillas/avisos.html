@@ -1,0 +1,27 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="avisos">
+  <div class="titulo-pagina">
+    <h1>🔔 Avisos</h1>
+    <p class="sub">Avisos de tu nube. (Por ahora solo aquí dentro; no se envían por correo.)</p>
+  </div>
+
+  {{if .ListaAvisos}}
+  <div class="lista-archivos">
+    {{range .ListaAvisos}}
+    <div class="fila-arch">
+      {{if .URL}}
+      <a class="arch-principal" href="{{$.Prefijo}}{{.URL}}">
+        <span class="arch-icono">🔔</span><span class="arch-nombre">{{.Texto}}</span>
+      </a>
+      {{else}}
+      <span class="arch-principal"><span class="arch-icono">🔔</span><span class="arch-nombre">{{.Texto}}</span></span>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio-grande">No tienes avisos. Todo en orden. 👍</p>
+  {{end}}
+</main>
+{{template "pie" .}}

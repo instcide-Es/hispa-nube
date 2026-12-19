@@ -93,7 +93,24 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := sesiones.Crear(ctx, s.bd, u.ID)
+	// Si la cuenta tiene segundo factor, aún NO entra: se guarda el login a medias y se pide el
+	// código TOTP en un segundo paso (la contraseña no vuelve a viajar).
+	if u.TotpActivo {
+		pid := s.crearPendiente2FA(u.ID)
+		http.SetCookie(w, s.cookie(r, cookie2FA, pid, int(duracionPendiente2FA.Seconds())))
+		s.render(w, r, "acceder.html", map[string]any{
+			"Titulo": "Entrar",
+			"Paso2":  true,
+		})
+		return
+	}
+
+	s.iniciarSesionYRedirigir(w, r, u, ip)
+}
+
+// iniciarSesionYRedirigir crea la sesión del usuario, pone la cookie y lo lleva a sus fotos.
+func (s *Servidor) iniciarSesionYRedirigir(w http.ResponseWriter, r *http.Request, u *usuarios.Usuario, ip string) {
+	id, err := sesiones.Crear(r.Context(), s.bd, u.ID)
 	if err != nil {
 		s.registro.Error("no se pudo crear la sesión", "error", err)
 		http.Error(w, "error interno", http.StatusInternalServerError)

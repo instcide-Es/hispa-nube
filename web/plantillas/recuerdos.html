@@ -1,0 +1,27 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="recuerdos">
+  <div class="titulo-pagina">
+    <h1>🕰️ Recuerdos</h1>
+    <p class="sub">Fotos de un día como hoy ({{.Hoy}}) en años anteriores.</p>
+  </div>
+
+  {{if .Recuerdos}}
+    {{range .Recuerdos}}
+    <section class="dia-grupo">
+      <h2 class="dia-cabecera">{{.Etiqueta}} · {{.Ano}}</h2>
+      <div class="rejilla">
+        {{range .Fotos}}
+        <a class="celda" href="{{$.Prefijo}}/foto/{{.ID}}">
+          <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+          {{if eq .Tipo "video"}}<span class="marca-video">▶</span>{{end}}
+        </a>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+  {{else}}
+  <p class="vacio-grande">No hay fotos de un día como hoy en años anteriores. ¡Vuelve otro día!</p>
+  {{end}}
+</main>
+{{template "pie" .}}

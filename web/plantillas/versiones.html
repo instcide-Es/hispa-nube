@@ -1,0 +1,40 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="versiones">
+  <div class="titulo-pagina">
+    <a href="{{.Prefijo}}/archivos?c={{.Archivo.CarpetaID}}" class="volver">‹ Volver a los archivos</a>
+    <h1>🕓 Versiones de «{{.Archivo.Nombre}}»</h1>
+    <p class="sub">Versión actual: {{.TamanoTxt}}. Cada vez que subes un fichero con el mismo nombre y contenido distinto, la versión anterior se guarda aquí.</p>
+  </div>
+
+  {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
+  {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
+
+  <div class="lista-archivos">
+    <div class="fila-arch">
+      <span class="arch-principal"><span class="arch-icono">✅</span><span class="arch-nombre">Versión actual</span><span class="arch-detalle">{{.TamanoTxt}}</span></span>
+      <a class="boton-sec" href="{{.Prefijo}}/archivos/{{.Archivo.ID}}/descargar">⬇️ Descargar</a>
+    </div>
+  </div>
+
+  {{if .Versiones}}
+  <h2 class="titulo-seccion">Versiones anteriores</h2>
+  <div class="lista-archivos">
+    {{range .Versiones}}
+    <div class="fila-arch">
+      <span class="arch-principal"><span class="arch-icono">🕓</span><span class="arch-nombre">{{.FechaTxt}}</span><span class="arch-detalle">{{.TamanoTxt}}</span></span>
+      <div class="menu-acciones">
+        <a class="boton-sec" href="{{$.Prefijo}}/archivos/version/{{.ID}}/descargar">⬇️ Descargar</a>
+        <form method="post" action="{{$.Prefijo}}/archivos/version/{{.ID}}/restaurar" onsubmit="return confirm('¿Restaurar esta versión? La versión actual se guardará también como versión.')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec">♻️ Restaurar esta versión</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio">Este fichero no tiene versiones anteriores todavía.</p>
+  {{end}}
+</main>
+{{template "pie" .}}

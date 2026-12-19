@@ -1,0 +1,45 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="favoritos">
+  <div class="titulo-pagina">
+    <h1>⭐ Favoritos</h1>
+    <p class="sub">Tus fotos y archivos marcados como favoritos.</p>
+  </div>
+
+  <h2 class="titulo-seccion">Fotos</h2>
+  {{if .Fotos}}
+  <div class="rejilla">
+    {{range .Fotos}}
+    <a class="celda" href="{{$.Prefijo}}/foto/{{.ID}}">
+      <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+      {{if eq .Tipo "video"}}<span class="marca-video">▶</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio">Todavía no has marcado ninguna foto. Abre una foto y pulsa «☆ Favorito».</p>
+  {{end}}
+
+  <h2 class="titulo-seccion">Archivos</h2>
+  {{if .Archivos}}
+  <div class="lista-archivos">
+    {{range .Archivos}}
+    <div class="fila-arch">
+      <a class="arch-principal" href="{{if .VerEnLinea}}{{$.Prefijo}}/archivos/{{.ID}}/ver{{else}}{{$.Prefijo}}/archivos/{{.ID}}/descargar{{end}}" {{if .VerEnLinea}}target="_blank" rel="noopener"{{end}}>
+        <span class="arch-icono">{{.Icono}}</span>
+        <span class="arch-nombre">{{.Nombre}}</span>
+        <span class="arch-detalle">{{.TamanoTxt}}</span>
+      </a>
+      <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/favorito" class="form-inline">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="volver" value="{{$.VolverA}}">
+        <button type="submit" class="boton-sec">⭐ Quitar</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio">Todavía no has marcado ningún archivo. En «Archivos», opciones de un fichero, pulsa «☆ Favorito».</p>
+  {{end}}
+</main>
+{{template "pie" .}}

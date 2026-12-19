@@ -11,6 +11,30 @@
   {{if .Aviso}}<div class="aviso-ok" role="status">✅ {{.Aviso}}</div>{{end}}
   {{if .Error}}<div class="aviso-mal" role="alert">⚠️ {{.Error}}</div>{{end}}
 
+  <!-- ===================== AJUSTES ===================== -->
+  <section class="bloque-admin">
+    <h2>⚙️ Ajustes de la nube</h2>
+    <details class="tarjeta-admin">
+      <summary><strong>Papelera, versiones y segundo factor</strong></summary>
+      <form method="post" action="{{.Prefijo}}/admin/ajustes" class="form-admin">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Días que algo aguanta en la papelera antes de vaciarse solo (0 = nunca)
+          <input type="number" name="papelera_dias" min="0" value="{{.PapeleraDias}}">
+        </label>
+        <label>Versiones anteriores que se guardan de cada fichero (0 = no guardar)
+          <input type="number" name="versiones_max" min="0" value="{{.VersionesMax}}">
+        </label>
+        <label>Además, tirar las versiones más viejas que estos días (0 = sin tope de edad)
+          <input type="number" name="versiones_dias" min="0" value="{{.VersionesDias}}">
+        </label>
+        <label class="fila-check">
+          <input type="checkbox" name="exigir_2fa" value="1" {{if .Exigir2FA}}checked{{end}}> Exigir el segundo factor (2FA) a todas las cuentas
+        </label>
+        <button type="submit" class="boton-grande">Guardar ajustes</button>
+      </form>
+    </details>
+  </section>
+
   <!-- ===================== CUENTAS ===================== -->
   <section class="bloque-admin">
     <h2>👤 Cuentas</h2>
@@ -44,6 +68,7 @@
           <span class="etiquetas">
             {{if .U.EsAdmin}}<span class="chip chip-admin">administrador</span>{{end}}
             {{if .U.Habilitado}}<span class="chip chip-ok">activa</span>{{else}}<span class="chip chip-off">deshabilitada</span>{{end}}
+            {{if .U.TotpActivo}}<span class="chip chip-ok">2FA</span>{{end}}
             {{if eq .U.ID $.YoID}}<span class="chip">tú</span>{{end}}
           </span>
           <span class="espacio">Espacio usado: {{.UsoMB}} MB{{if .LimiteMB}} de {{.LimiteMB}} MB{{else}} (sin límite){{end}}</span>
@@ -71,6 +96,13 @@
               <input type="hidden" name="valor" value="si">
               <button type="submit" class="boton-sec">Habilitar</button>
             {{end}}
+          </form>
+          {{end}}
+
+          {{if .U.TotpActivo}}
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/quitar-2fa" onsubmit="return confirm('¿Quitar el segundo factor a esta cuenta? Podrá entrar solo con la contraseña (úsalo si ha perdido el móvil).')">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <button type="submit" class="boton-sec">Quitar segundo factor</button>
           </form>
           {{end}}
 

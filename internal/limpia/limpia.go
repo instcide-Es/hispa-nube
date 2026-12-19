@@ -110,6 +110,7 @@ func esJPEG(b []byte) bool { return len(b) >= 2 && b[0] == 0xFF && b[1] == 0xD8 
 // limpiarJPEG recorre los segmentos del JPEG y copia todos MENOS los de metadatos:
 //   - APP1..APP15 (0xE1..0xEF): EXIF, XMP, IPTC, perfiles, etc.
 //   - COM (0xFE): comentarios.
+//
 // Conserva APP0 (JFIF) y toda la imagen (tablas, cabeceras de trama y los datos tras SOS) tal
 // cual: NO se recomprime, no se pierde calidad.
 func limpiarJPEG(b []byte) ([]byte, error) {

@@ -1,0 +1,38 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="papelera-fotos">
+  <div class="titulo-pagina">
+    <h1>🗑️ Papelera de fotos</h1>
+    <p class="sub">Fotos que has borrado. Puedes restaurarlas o quitarlas del todo.
+      {{if .Dias}}Se vacían solas a los {{.Dias}} días.{{end}}
+      <a href="{{.Prefijo}}/fotos">Volver a mis fotos</a>.</p>
+  </div>
+
+  {{if .Fotos}}
+  <form method="post" action="{{.Prefijo}}/papelera-fotos/vaciar" onsubmit="return confirm('¿Vaciar la papelera de fotos? Esto borra DEFINITIVAMENTE todas estas fotos.')" class="herramientas">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
+  </form>
+
+  <div class="rejilla-papelera">
+    {{range .Fotos}}
+    <div class="tarjeta-papelera">
+      <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+      <div class="acciones-papelera">
+        <form method="post" action="{{$.Prefijo}}/foto/{{.ID}}/restaurar">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec">♻️ Restaurar</button>
+        </form>
+        <form method="post" action="{{$.Prefijo}}/foto/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE esta foto?')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Borrar del todo</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="vacio-grande">La papelera de fotos está vacía.</p>
+  {{end}}
+</main>
+{{template "pie" .}}

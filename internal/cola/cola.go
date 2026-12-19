@@ -98,7 +98,15 @@ func (c *Cola) trabajar(ctx context.Context, n int) {
 
 		trabajo, foto, hay := c.siguienteTrabajo(ctx)
 		if !hay {
-			// No hay trabajo: esperar aviso o un sondeo de respaldo (15 s).
+			// No hay miniaturas que hacer: aprovechar para rellenar huellas perceptuales
+			// pendientes (fotos anteriores a esta versión). Si tampoco hay, esperar aviso o
+			// un sondeo de respaldo (15 s). Todo sigue respetando las ventanas delicadas.
+			if c.unaHuellaPendiente(ctx) {
+				if !c.dormir(ctx, 150*time.Millisecond) {
+					return
+				}
+				continue
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -112,6 +120,10 @@ func (c *Cola) trabajar(ctx context.Context, n int) {
 		c.terminarTrabajo(ctx, trabajo, foto.id, err)
 		if err != nil {
 			c.registro.Warn("miniatura con error", "foto", foto.id, "error", err)
+		} else {
+			// Miniatura lista: calcular su huella perceptual (barata, a partir de la miniatura
+			// grande ya hecha). Sirve para detectar fotos PARECIDAS. Sin IA.
+			c.calcularHuella(ctx, foto.id, foto.tipo, foto.hash)
 		}
 
 		// Pequeña pausa entre trabajos para no saturar (buena vecindad).

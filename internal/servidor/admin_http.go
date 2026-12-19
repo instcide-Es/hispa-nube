@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"hispanube/internal/ajustes"
 	"hispanube/internal/contrasenas"
 	"hispanube/internal/grupos"
 	"hispanube/internal/usuarios"
@@ -90,13 +91,17 @@ func (s *Servidor) adminPaginaHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	s.render(w, r, "admin.html", map[string]any{
-		"Titulo":   "Administración",
-		"Usuarios": usuariosVista,
-		"Grupos":   vistas,
-		"Aviso":    r.URL.Query().Get("msg"),
-		"Error":    r.URL.Query().Get("err"),
-		"YoID":     usuarioActual(r).ID,
-		"LargoMin": contrasenas.LargoMinimo,
+		"Titulo":        "Administración",
+		"Usuarios":      usuariosVista,
+		"Grupos":        vistas,
+		"Aviso":         r.URL.Query().Get("msg"),
+		"Error":         r.URL.Query().Get("err"),
+		"YoID":          usuarioActual(r).ID,
+		"LargoMin":      contrasenas.LargoMinimo,
+		"PapeleraDias":  ajustes.Entero(ctx, s.bd, ajustes.PapeleraDias, 30),
+		"Exigir2FA":     ajustes.Bool(ctx, s.bd, ajustes.Exigir2FA),
+		"VersionesMax":  ajustes.Entero(ctx, s.bd, ajustes.VersionesMax, 10),
+		"VersionesDias": ajustes.Entero(ctx, s.bd, ajustes.VersionesDias, 90),
 	})
 }
 

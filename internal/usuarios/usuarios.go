@@ -35,7 +35,8 @@ type Usuario struct {
 	Hash       string
 	EsAdmin    bool
 	Habilitado bool
-	CuotaMB    int // cuota de espacio del usuario en MB; 0 = usar el valor por defecto del servidor
+	CuotaMB    int  // cuota de espacio del usuario en MB; 0 = usar el valor por defecto del servidor
+	TotpActivo bool // segundo factor (TOTP) activado
 	Creado     string
 }
 
@@ -128,14 +129,14 @@ func Crear(ctx context.Context, bd *sql.DB, usuario, nombre, contrasena string, 
 // ObtenerPorUsuario busca un usuario por su nombre de acceso. Devuelve (nil, nil) si no existe.
 func ObtenerPorUsuario(ctx context.Context, bd *sql.DB, usuario string) (*Usuario, error) {
 	return escanearUno(bd.QueryRowContext(ctx,
-		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, creado
+		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, totp_activo, creado
 		   FROM usuarios WHERE usuario = ?`, strings.TrimSpace(usuario)))
 }
 
 // ObtenerPorID busca un usuario por su id. Devuelve (nil, nil) si no existe.
 func ObtenerPorID(ctx context.Context, bd *sql.DB, id int64) (*Usuario, error) {
 	return escanearUno(bd.QueryRowContext(ctx,
-		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, creado
+		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, totp_activo, creado
 		   FROM usuarios WHERE id = ?`, id))
 }
 
@@ -148,7 +149,7 @@ func Existe(ctx context.Context, bd *sql.DB, usuario string) (bool, error) {
 // Listar devuelve todos los usuarios (para el panel de administración), orden alfabético.
 func Listar(ctx context.Context, bd *sql.DB) ([]Usuario, error) {
 	filas, err := bd.QueryContext(ctx,
-		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, creado
+		`SELECT id, usuario, nombre, hash_contrasena, es_admin, habilitado, cuota_mb, totp_activo, creado
 		   FROM usuarios ORDER BY usuario COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -157,12 +158,13 @@ func Listar(ctx context.Context, bd *sql.DB) ([]Usuario, error) {
 	var out []Usuario
 	for filas.Next() {
 		var u Usuario
-		var admin, hab int
-		if err := filas.Scan(&u.ID, &u.Usuario, &u.Nombre, &u.Hash, &admin, &hab, &u.CuotaMB, &u.Creado); err != nil {
+		var admin, hab, totp int
+		if err := filas.Scan(&u.ID, &u.Usuario, &u.Nombre, &u.Hash, &admin, &hab, &u.CuotaMB, &totp, &u.Creado); err != nil {
 			return nil, err
 		}
 		u.EsAdmin = admin != 0
 		u.Habilitado = hab != 0
+		u.TotpActivo = totp != 0
 		out = append(out, u)
 	}
 	return out, filas.Err()
@@ -232,8 +234,8 @@ func Eliminar(ctx context.Context, bd *sql.DB, id int64) error {
 
 func escanearUno(fila *sql.Row) (*Usuario, error) {
 	var u Usuario
-	var admin, hab int
-	err := fila.Scan(&u.ID, &u.Usuario, &u.Nombre, &u.Hash, &admin, &hab, &u.CuotaMB, &u.Creado)
+	var admin, hab, totp int
+	err := fila.Scan(&u.ID, &u.Usuario, &u.Nombre, &u.Hash, &admin, &hab, &u.CuotaMB, &totp, &u.Creado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -242,5 +244,6 @@ func escanearUno(fila *sql.Row) (*Usuario, error) {
 	}
 	u.EsAdmin = admin != 0
 	u.Habilitado = hab != 0
+	u.TotpActivo = totp != 0
 	return &u, nil
 }

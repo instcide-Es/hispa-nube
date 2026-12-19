@@ -1,0 +1,64 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="seguridad">
+  <div class="titulo-pagina">
+    <h1>🔒 Seguridad</h1>
+    <p class="sub">Tu cuenta: <b>{{.Usuario}}</b>. Aquí activas el segundo factor (un código que cambia cada poco), para que entrar necesite tu contraseña Y tu móvil.</p>
+  </div>
+
+  {{if .Exigido}}<p class="aviso-mal">Tu administrador exige el segundo factor: actívalo para poder usar la nube.</p>{{end}}
+  {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
+  {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
+
+  {{if .CodigosNuevos}}
+  <section class="tarjeta">
+    <h2>Tus códigos de recuperación</h2>
+    <p>Guárdalos en un lugar seguro. Cada uno sirve <b>una sola vez</b> para entrar si pierdes el móvil. No se vuelven a enseñar.</p>
+    <ul class="codigos-recup">
+      {{range .CodigosNuevos}}<li><code>{{.}}</code></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+
+  {{if .Activo}}
+    <section class="tarjeta">
+      <h2>✅ Segundo factor ACTIVADO</h2>
+      <p>Te quedan <b>{{.NumRecup}}</b> códigos de recuperación sin usar.</p>
+      <form method="post" action="{{.Prefijo}}/seguridad/2fa/recuperacion" class="form-admin">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Para generar códigos de recuperación nuevos, teclea un código actual:</label>
+        <input type="text" name="codigo" autocomplete="one-time-code" autocapitalize="characters" required>
+        <button type="submit" class="boton-sec">Generar códigos nuevos</button>
+      </form>
+      <form method="post" action="{{.Prefijo}}/seguridad/2fa/desactivar" class="form-admin" onsubmit="return confirm('¿Seguro que quieres desactivar el segundo factor?')">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Para desactivar el segundo factor, teclea un código actual:</label>
+        <input type="text" name="codigo" autocomplete="one-time-code" autocapitalize="characters" required>
+        <button type="submit" class="boton-sec peligro">Desactivar segundo factor</button>
+      </form>
+    </section>
+  {{else if .Pendiente}}
+    <section class="tarjeta">
+      <h2>Paso 1 de 2 · Escanea el código</h2>
+      <p>Abre tu app de códigos (Google Authenticator, Aegis, FreeOTP…) y escanea este QR. Si no puedes escanear, escribe la clave a mano desde la app.</p>
+      <p><img class="qr-2fa" src="{{.Prefijo}}/seguridad/2fa/qr" alt="Código QR para el segundo factor" width="320" height="320"></p>
+      <h2>Paso 2 de 2 · Confirma</h2>
+      <form method="post" action="{{.Prefijo}}/seguridad/2fa/activar" class="form-admin">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Escribe el código de 6 cifras que muestra ahora la app:</label>
+        <input type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+        <button type="submit" class="boton-grande">Activar segundo factor</button>
+      </form>
+    </section>
+  {{else}}
+    <section class="tarjeta">
+      <h2>Segundo factor desactivado</h2>
+      <p>Ahora mismo entras solo con tu contraseña. Puedes añadir un segundo factor para más seguridad.</p>
+      <form method="post" action="{{.Prefijo}}/seguridad/2fa/iniciar">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button type="submit" class="boton-grande">Activar segundo factor</button>
+      </form>
+    </section>
+  {{end}}
+</main>
+{{template "pie" .}}

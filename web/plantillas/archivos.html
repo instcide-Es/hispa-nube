@@ -114,6 +114,12 @@
         <summary class="boton-sec">Opciones</summary>
         <div class="menu-acciones">
           <a class="boton-sec" href="{{$.Prefijo}}/archivos/{{.ID}}/descargar">⬇️ Descargar</a>
+          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/favorito" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="volver" value="{{$.Prefijo}}/archivos?c={{$.CarpetaID}}">
+            <button type="submit" class="boton-sec">{{if .Favorito}}⭐ Quitar de favoritos{{else}}☆ Favorito{{end}}</button>
+          </form>
+          <a class="boton-sec" href="{{$.Prefijo}}/archivos/{{.ID}}/versiones">🕓 Versiones</a>
           <button type="button" class="boton-sec" data-compartir-tipo="fichero" data-compartir-id="{{.ID}}" data-compartir-titulo="{{.Nombre}}">🔗 Compartir</button>
           <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/renombrar" class="form-inline">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">

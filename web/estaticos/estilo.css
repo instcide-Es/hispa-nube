@@ -552,3 +552,45 @@ main.publico { max-width: 1100px; }
   .arch-principal { color: #e8eef7; }
   .arch-acciones[open] summary { background: #12223c; }
 }
+
+/* ===================== Fase 5a: avisos, papelera de fotos, repetidas, 2FA, buscar ========== */
+.cuenta-barra { display: flex; align-items: center; gap: 10px; }
+.campana { position: relative; font-size: 1.4rem; text-decoration: none; color: #eaf2ff; padding: 4px; }
+.campana-num {
+  position: absolute; top: -4px; right: -6px; background: #e53935; color: #fff;
+  font-size: .72rem; font-weight: 700; min-width: 18px; height: 18px; line-height: 18px;
+  text-align: center; border-radius: 10px; padding: 0 4px;
+}
+.barra .quien { text-decoration: none; }
+
+/* Papelera de fotos: cuadrícula con acciones bajo cada miniatura. */
+.rejilla-papelera { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.tarjeta-papelera { background: #fff; border: 1px solid #d9e2ec; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.tarjeta-papelera img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; background: #1d2d44; }
+.acciones-papelera { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.acciones-papelera form { margin: 0; }
+.acciones-papelera .boton-sec { width: 100%; }
+
+/* «Puede que repetidas»: casilla para marcar qué foto quitar. */
+.grupo-repetidas { border-top: 2px solid #d9e2ec; padding-top: 6px; margin-top: 18px; }
+.celda-elegible { position: relative; cursor: default; }
+.marca-elegir {
+  position: absolute; left: 0; right: 0; bottom: 0; background: rgba(8,14,26,.72); color: #fff;
+  font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 6px; justify-content: center;
+  padding: 6px; cursor: pointer;
+}
+.marca-elegir input { width: 22px; height: 22px; }
+
+/* Seguridad / 2FA. */
+.tarjeta { background: #fff; border: 1px solid #d9e2ec; border-radius: 12px; padding: 1.2rem 1.4rem; margin: 1rem 0; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.tarjeta h2 { margin-top: 0; }
+.qr-2fa { max-width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; background: #fff; }
+.codigos-recup { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; list-style: none; padding: 0; }
+.codigos-recup code { display: block; background: #0d1b2a; color: #9fe6a0; font-size: 1.15rem; text-align: center; padding: 10px; border-radius: 8px; letter-spacing: 1px; }
+.pie-acceso { text-align: center; margin-top: 14px; }
+
+/* Buscar. */
+.form-buscar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 10px 0 20px; }
+.form-buscar input[type="search"] { flex: 1; min-width: 200px; font-size: 1.15rem; padding: 12px; border: 1px solid #9fb3cc; border-radius: 8px; }
+.form-buscar label { display: flex; flex-direction: column; gap: 4px; font-size: .95rem; color: #51607a; }
+.form-buscar input[type="date"], .form-buscar select { font-size: 1.05rem; padding: 10px; border: 1px solid #9fb3cc; border-radius: 8px; }

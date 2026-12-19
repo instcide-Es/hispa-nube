@@ -12,6 +12,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"hispanube/internal/fotos"
+	"hispanube/internal/huella"
 )
 
 // Tamaños de miniatura:
@@ -130,4 +133,34 @@ func recortar(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// --- Huella perceptual (fase 5a) -------------------------------------------------------------
+
+// calcularHuella calcula y guarda la huella perceptual (dHash) de una foto a partir de su
+// miniatura GRANDE ya generada (barato, sin IA). Los vídeos no llevan huella ('nd').
+func (c *Cola) calcularHuella(ctx context.Context, fotoID int64, tipo, hash string) {
+	if tipo == "video" {
+		_ = fotos.FijarHuella(ctx, c.bd, fotoID, "", "nd")
+		return
+	}
+	ruta := RutaMini(c.rutaMiniaturas, hash, TamGrande)
+	dh, err := huella.DeFicheroJPEG(ruta)
+	if err != nil {
+		_ = fotos.FijarHuella(ctx, c.bd, fotoID, "", "error")
+		return
+	}
+	_ = fotos.FijarHuella(ctx, c.bd, fotoID, dh, "hecha")
+}
+
+// unaHuellaPendiente procesa UNA foto cuya huella aún está pendiente (relleno de las fotos que ya
+// existían antes de esta versión). Devuelve true si hizo algo. Usa la capacidad ociosa de la cola.
+func (c *Cola) unaHuellaPendiente(ctx context.Context) bool {
+	pendientes, err := fotos.PendientesHuella(ctx, c.bd, 1)
+	if err != nil || len(pendientes) == 0 {
+		return false
+	}
+	f := pendientes[0]
+	c.calcularHuella(ctx, f.ID, f.Tipo, f.Hash)
+	return true
 }

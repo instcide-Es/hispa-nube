@@ -9,6 +9,8 @@
   <div class="herramientas">
     <button type="button" id="btn-seleccionar" class="boton-sec">Seleccionar</button>
     <a href="{{.Prefijo}}/subir" class="boton-grande">⬆️ Subir fotos</a>
+    <a href="{{.Prefijo}}/repetidas" class="boton-sec">🧩 Puede que repetidas</a>
+    <a href="{{.Prefijo}}/papelera-fotos" class="boton-sec">🗑️ Papelera de fotos</a>
   </div>
 
   {{if not .NumFotos}}
@@ -39,8 +41,10 @@
   <div class="visor-pie">
     <span id="visor-fecha"></span>
     <span class="visor-acciones">
+      <button type="button" id="visor-favorito" class="boton-sec" title="Favorito">☆ Favorito</button>
       <button type="button" id="visor-album" class="boton-sec">Añadir a álbum</button>
       <a id="visor-descargar" class="boton-sec" href="#">⬇️ Descargar</a>
+      <button type="button" id="visor-borrar" class="boton-sec peligro">🗑️ Borrar</button>
     </span>
   </div>
 </div>

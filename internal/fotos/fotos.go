@@ -38,6 +38,8 @@ type Foto struct {
 	TomadaOrigen   string
 	DuracionS      int
 	MiniEstado     string
+	Borrado        bool
+	Favorito       bool
 }
 
 // Resultado de ingerir un medio.
@@ -75,9 +77,16 @@ func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, r
 
 	// ¿Ya lo tiene este usuario? (dedupe por usuario)
 	var existeID int64
+	var existeBorrado int
 	err = in.BD.QueryRowContext(ctx,
-		`SELECT id FROM fotos WHERE usuario_id = ? AND hash = ?`, usuarioID, hash).Scan(&existeID)
+		`SELECT id, borrado FROM fotos WHERE usuario_id = ? AND hash = ?`, usuarioID, hash).Scan(&existeID, &existeBorrado)
 	if err == nil {
+		// Si estaba en la papelera, volver a subirla la RESTAURA (no queda duplicada ni perdida).
+		if existeBorrado != 0 {
+			_, _ = in.BD.ExecContext(ctx,
+				`UPDATE fotos SET borrado = 0, borrado_en = '' WHERE id = ?`, existeID)
+			return Resultado{Estado: "guardada", ID: existeID, Hash: hash}, nil
+		}
 		return Resultado{Estado: "duplicada", ID: existeID, Hash: hash}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -160,7 +169,7 @@ func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limi
 		limite = 120
 	}
 	consulta := `SELECT id, tipo, tomada, mini_estado, duracion_s
-	               FROM fotos WHERE usuario_id = ?`
+	               FROM fotos WHERE usuario_id = ? AND borrado = 0`
 	args := []any{usuarioID}
 	if cTomada, cID, ok := decodificarCursor(cursor); ok {
 		consulta += ` AND (tomada < ? OR (tomada = ? AND id < ?))`
@@ -208,26 +217,30 @@ func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limi
 func Obtener(ctx context.Context, bd *sql.DB, id, usuarioID int64) (*Foto, error) {
 	var f Foto
 	var tomada string
+	var borrado, favorito int
 	err := bd.QueryRowContext(ctx,
 		`SELECT id, usuario_id, hash, nombre_original, ruta, tipo, mime, tamano,
-		        ancho, alto, orientacion, tomada, tomada_origen, duracion_s, mini_estado
+		        ancho, alto, orientacion, tomada, tomada_origen, duracion_s, mini_estado, borrado, favorito
 		   FROM fotos WHERE id = ? AND usuario_id = ?`, id, usuarioID).
 		Scan(&f.ID, &f.UsuarioID, &f.Hash, &f.NombreOriginal, &f.Ruta, &f.Tipo, &f.Mime, &f.Tamano,
-			&f.Ancho, &f.Alto, &f.Orientacion, &tomada, &f.TomadaOrigen, &f.DuracionS, &f.MiniEstado)
+			&f.Ancho, &f.Alto, &f.Orientacion, &tomada, &f.TomadaOrigen, &f.DuracionS, &f.MiniEstado,
+			&borrado, &favorito)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	f.Borrado = borrado != 0
+	f.Favorito = favorito != 0
 	f.Tomada, _ = time.Parse(time.RFC3339, tomada)
 	return &f, nil
 }
 
-// Contar devuelve cuántos medios tiene el usuario (para la cabecera de la línea de tiempo).
+// Contar devuelve cuántos medios ACTIVOS (no en la papelera) tiene el usuario.
 func Contar(ctx context.Context, bd *sql.DB, usuarioID int64) (int, error) {
 	var n int
-	err := bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM fotos WHERE usuario_id = ?`, usuarioID).Scan(&n)
+	err := bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM fotos WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&n)
 	return n, err
 }
 

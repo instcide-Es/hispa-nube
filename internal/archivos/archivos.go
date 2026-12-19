@@ -41,6 +41,7 @@ type Archivo struct {
 	Mime        string
 	Borrado     bool
 	BorradoEn   time.Time
+	Favorito    bool
 	Creado      time.Time
 	Actualizado time.Time
 }
@@ -174,25 +175,9 @@ func (a Almacen) Ingerir(ctx context.Context, usuarioID, carpetaID int64, nombre
 		mime = DetectarMime(nombre, rutaTmp)
 	}
 
-	// Nombre libre dentro de la carpeta (si choca, « (2)», « (3)»…).
-	nombreFinal := a.nombreLibre(ctx, usuarioID, carpetaID, nombre)
-
-	res, err := a.BD.ExecContext(ctx,
-		`INSERT INTO archivos (usuario_id, carpeta_id, nombre, hash, ruta, tamano, mime)
-		 VALUES (?,?,?,?,?,?,?)`,
-		usuarioID, carpetaNull(carpetaID), nombreFinal, hash, destino, tamano, mime)
-	if err != nil {
-		return Resultado{}, fmt.Errorf("insertar archivo: %w", err)
-	}
-	id, _ := res.LastInsertId()
-	return Resultado{Estado: estado(existia), ID: id, Hash: hash}, nil
-}
-
-func estado(dup bool) string {
-	if dup {
-		return "duplicado"
-	}
-	return "guardado"
+	// Colocar en la carpeta: si ya hay un fichero con ese nombre y contenido DISTINTO, se versiona
+	// (la versión anterior pasa al histórico); si es el mismo contenido, queda como duplicado.
+	return a.colocarEnCarpeta(ctx, usuarioID, carpetaID, nombre, hash, destino, tamano, mime)
 }
 
 // CrearReferenciaSiExiste crea una fila nueva que apunta a un blob que el usuario YA tiene (mismo
@@ -221,16 +206,11 @@ func (a Almacen) CrearReferenciaSiExiste(ctx context.Context, usuarioID, carpeta
 			return 0, false, errors.New("esa carpeta no existe o no es tuya")
 		}
 	}
-	nombreFinal := a.nombreLibre(ctx, usuarioID, carpetaID, LimpiarNombre(nombre))
-	res, err := a.BD.ExecContext(ctx,
-		`INSERT INTO archivos (usuario_id, carpeta_id, nombre, hash, ruta, tamano, mime)
-		 VALUES (?,?,?,?,?,?,?)`,
-		usuarioID, carpetaNull(carpetaID), nombreFinal, hash, ruta, tamano, mime)
+	res, err := a.colocarEnCarpeta(ctx, usuarioID, carpetaID, LimpiarNombre(nombre), hash, ruta, tamano, mime)
 	if err != nil {
-		return 0, false, fmt.Errorf("insertar archivo: %w", err)
+		return 0, false, err
 	}
-	id, _ := res.LastInsertId()
-	return id, true, nil
+	return res.ID, true, nil
 }
 
 // BlobExiste dice si el usuario ya tiene en disco un fichero con ese contenido (para la cuota:
@@ -296,13 +276,13 @@ func (a Almacen) ObtenerCualquiera(ctx context.Context, id int64) (*Archivo, err
 func (a Almacen) obtener(ctx context.Context, filtro string, args ...any) (*Archivo, error) {
 	var f Archivo
 	var carpeta sql.NullInt64
-	var borrado int
+	var borrado, favorito int
 	var borradoEn, creado, actualizado string
 	err := a.BD.QueryRowContext(ctx,
 		`SELECT id, usuario_id, carpeta_id, nombre, hash, ruta, tamano, mime, borrado,
-		        borrado_en, creado, actualizado FROM archivos `+filtro, args...).
+		        borrado_en, favorito, creado, actualizado FROM archivos `+filtro, args...).
 		Scan(&f.ID, &f.UsuarioID, &carpeta, &f.Nombre, &f.Hash, &f.Ruta, &f.Tamano, &f.Mime,
-			&borrado, &borradoEn, &creado, &actualizado)
+			&borrado, &borradoEn, &favorito, &creado, &actualizado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -313,6 +293,7 @@ func (a Almacen) obtener(ctx context.Context, filtro string, args ...any) (*Arch
 		f.CarpetaID = carpeta.Int64
 	}
 	f.Borrado = borrado != 0
+	f.Favorito = favorito != 0
 	f.BorradoEn, _ = time.Parse(time.RFC3339, borradoEn)
 	f.Creado, _ = time.Parse(time.RFC3339, creado)
 	f.Actualizado, _ = time.Parse(time.RFC3339, actualizado)
@@ -324,16 +305,17 @@ func escanearArchivos(filas *sql.Rows) ([]Archivo, error) {
 	for filas.Next() {
 		var f Archivo
 		var carpeta sql.NullInt64
-		var borrado int
+		var borrado, favorito int
 		var borradoEn, creado, actualizado string
 		if err := filas.Scan(&f.ID, &f.UsuarioID, &carpeta, &f.Nombre, &f.Hash, &f.Ruta, &f.Tamano,
-			&f.Mime, &borrado, &borradoEn, &creado, &actualizado); err != nil {
+			&f.Mime, &borrado, &borradoEn, &favorito, &creado, &actualizado); err != nil {
 			return nil, err
 		}
 		if carpeta.Valid {
 			f.CarpetaID = carpeta.Int64
 		}
 		f.Borrado = borrado != 0
+		f.Favorito = favorito != 0
 		f.BorradoEn, _ = time.Parse(time.RFC3339, borradoEn)
 		f.Creado, _ = time.Parse(time.RFC3339, creado)
 		f.Actualizado, _ = time.Parse(time.RFC3339, actualizado)
@@ -342,7 +324,7 @@ func escanearArchivos(filas *sql.Rows) ([]Archivo, error) {
 	return out, filas.Err()
 }
 
-const columnasArchivo = `id, usuario_id, carpeta_id, nombre, hash, ruta, tamano, mime, borrado, borrado_en, creado, actualizado`
+const columnasArchivo = `id, usuario_id, carpeta_id, nombre, hash, ruta, tamano, mime, borrado, borrado_en, favorito, creado, actualizado`
 
 // ArchivosDeCarpeta lista los ficheros activos de una carpeta del usuario (orden alfabético).
 func (a Almacen) ArchivosDeCarpeta(ctx context.Context, usuarioID, carpetaID int64) ([]Archivo, error) {
@@ -454,19 +436,30 @@ func (a Almacen) Purgar(ctx context.Context, usuarioID, id int64) error {
 	if f == nil {
 		return errors.New("ese fichero no está en la papelera")
 	}
+	// Reunir los blobs de sus versiones ANTES de borrar (la cascada quitará las filas de versiones).
+	versionesBlobs := a.blobsDeVersiones(ctx, id)
 	if _, err := a.BD.ExecContext(ctx, `DELETE FROM archivos WHERE id = ? AND usuario_id = ?`, id, usuarioID); err != nil {
 		return err
 	}
 	a.quizaBorrarBlob(ctx, usuarioID, f.Hash, f.Ruta)
+	for _, b := range versionesBlobs {
+		a.quizaBorrarBlob(ctx, usuarioID, b.hash, b.ruta)
+	}
 	return nil
 }
 
-// quizaBorrarBlob borra el blob del disco solo si ya no lo referencia ninguna fila del usuario.
+// quizaBorrarBlob borra el blob del disco solo si ya no lo referencia ninguna fila del usuario,
+// ni como fichero vivo ni como versión guardada.
 func (a Almacen) quizaBorrarBlob(ctx context.Context, usuarioID int64, hash, ruta string) {
+	if ruta == "" {
+		return
+	}
 	var n int
 	_ = a.BD.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM archivos WHERE usuario_id = ? AND hash = ?`, usuarioID, hash).Scan(&n)
-	if n == 0 && ruta != "" {
+		`SELECT (SELECT COUNT(*) FROM archivos          WHERE usuario_id = ? AND hash = ?) +
+		        (SELECT COUNT(*) FROM versiones_archivo WHERE usuario_id = ? AND hash = ?)`,
+		usuarioID, hash, usuarioID, hash).Scan(&n)
+	if n == 0 {
 		_ = os.Remove(ruta)
 	}
 }
@@ -477,10 +470,14 @@ func (a Almacen) quizaBorrarBlob(ctx context.Context, usuarioID int64, hash, rut
 // DISTINTOS (un mismo contenido referenciado por varias filas ocupa una sola vez).
 func UsoBytes(ctx context.Context, bd *sql.DB, usuarioID int64) (int64, error) {
 	var b int64
+	// Cuenta los blobs DISTINTOS de los ficheros Y de sus versiones guardadas (histórico): cada
+	// contenido distinto ocupa una sola vez, esté vivo o en una versión anterior.
 	err := bd.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(tamano),0) FROM (
-		    SELECT DISTINCT hash, tamano FROM archivos WHERE usuario_id = ?
-		 )`, usuarioID).Scan(&b)
+		    SELECT hash, tamano FROM archivos          WHERE usuario_id = ?
+		    UNION
+		    SELECT hash, tamano FROM versiones_archivo WHERE usuario_id = ?
+		 )`, usuarioID, usuarioID).Scan(&b)
 	return b, err
 }
 

@@ -1,0 +1,35 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="repetidas">
+  <div class="titulo-pagina">
+    <h1>🧩 Puede que repetidas</h1>
+    <p class="sub">Grupos de fotos que se parecen mucho (reediciones, recortes o reenvíos). Marca las que quieras quitar; <b>nunca se borra nada solo</b>. Lo marcado va a la papelera de fotos.</p>
+  </div>
+
+  {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
+
+  {{if .Grupos}}
+  <form method="post" action="{{.Prefijo}}/repetidas/borrar" onsubmit="return confirm('¿Enviar las fotos marcadas a la papelera?')">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera</button></p>
+    {{range $i, $g := .Grupos}}
+    <section class="grupo-repetidas">
+      <h2 class="titulo-seccion">Grupo {{suma $i 1}} · {{len $g.Fotos}} parecidas</h2>
+      <div class="rejilla">
+        {{range $g.Fotos}}
+        <label class="celda celda-elegible">
+          <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+          {{if eq .Tipo "video"}}<span class="marca-video">▶</span>{{end}}
+          <span class="marca-elegir"><input type="checkbox" name="borrar" value="{{.ID}}"> quitar</span>
+        </label>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera</button></p>
+  </form>
+  {{else}}
+  <p class="vacio-grande">No hemos encontrado fotos parecidas. 👍<br><span class="sub">Las fotos recién subidas pueden tardar un poco en analizarse.</span></p>
+  {{end}}
+</main>
+{{template "pie" .}}

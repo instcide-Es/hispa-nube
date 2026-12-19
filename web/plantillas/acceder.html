@@ -6,6 +6,17 @@
 
     {{if .Error}}<p class="aviso-error" role="alert">{{.Error}}</p>{{end}}
 
+    {{if .Paso2}}
+    <p class="lema">Escribe el código de 6 cifras de tu app de códigos (o un código de recuperación).</p>
+    <form method="post" action="{{.Prefijo}}/acceder/2fa" class="formulario">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label for="codigo">Código</label>
+      <input id="codigo" name="codigo" type="text" inputmode="text" autocomplete="one-time-code"
+             autocapitalize="characters" autofocus required>
+      <button type="submit" class="boton-grande">Comprobar</button>
+    </form>
+    <p class="pie-acceso"><a href="{{.Prefijo}}/acceder">‹ Volver</a></p>
+    {{else}}
     <form method="post" action="{{.Prefijo}}/acceder" class="formulario">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <label for="usuario">Usuario</label>
@@ -18,6 +29,7 @@
 
       <button type="submit" class="boton-grande">Entrar</button>
     </form>
+    {{end}}
   </div>
 </main>
 </body>

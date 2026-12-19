@@ -19,18 +19,22 @@ import (
 func ObtenerCualquiera(ctx context.Context, bd *sql.DB, id int64) (*Foto, error) {
 	var f Foto
 	var tomada string
+	var borrado, favorito int
 	err := bd.QueryRowContext(ctx,
 		`SELECT id, usuario_id, hash, nombre_original, ruta, tipo, mime, tamano,
-		        ancho, alto, orientacion, tomada, tomada_origen, duracion_s, mini_estado
+		        ancho, alto, orientacion, tomada, tomada_origen, duracion_s, mini_estado, borrado, favorito
 		   FROM fotos WHERE id = ?`, id).
 		Scan(&f.ID, &f.UsuarioID, &f.Hash, &f.NombreOriginal, &f.Ruta, &f.Tipo, &f.Mime, &f.Tamano,
-			&f.Ancho, &f.Alto, &f.Orientacion, &tomada, &f.TomadaOrigen, &f.DuracionS, &f.MiniEstado)
+			&f.Ancho, &f.Alto, &f.Orientacion, &tomada, &f.TomadaOrigen, &f.DuracionS, &f.MiniEstado,
+			&borrado, &favorito)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	f.Borrado = borrado != 0
+	f.Favorito = favorito != 0
 	f.Tomada, _ = time.Parse(time.RFC3339, tomada)
 	return &f, nil
 }

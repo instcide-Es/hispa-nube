@@ -112,6 +112,30 @@
       else if (e.key === "ArrowRight") mover(1);
     });
     if (btnAlbum) btnAlbum.onclick = () => { const it = obtenerItems()[idx]; if (it) elegirAlbum([it.id]); };
+
+    // Favorito (marcar/desmarcar) y borrar (a la papelera) desde el visor.
+    const btnFav = document.getElementById("visor-favorito");
+    if (btnFav) btnFav.onclick = async () => {
+      const it = obtenerItems()[idx]; if (!it) return;
+      try {
+        const r = await api(U("/foto/" + it.id + "/favorito"), { method: "POST" });
+        const d = await r.json();
+        btnFav.textContent = d.favorito ? "⭐ Favorita" : "☆ Favorito";
+      } catch (e) { alert("No se pudo marcar como favorita"); }
+    };
+    const btnBorrar = document.getElementById("visor-borrar");
+    if (btnBorrar) btnBorrar.onclick = async () => {
+      const it = obtenerItems()[idx]; if (!it) return;
+      if (!confirm("¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».")) return;
+      try {
+        await api(U("/foto/" + it.id + "/borrar"), { method: "POST" });
+        const celda = document.querySelector('.celda[data-id="' + it.id + '"]');
+        if (celda) celda.remove();
+        const arr = obtenerItems(); const i = arr.indexOf(it); if (i >= 0) arr.splice(i, 1);
+        cerrar();
+        avisar("Foto enviada a la papelera");
+      } catch (e) { alert("No se pudo borrar"); }
+    };
     return { abrir, idActual: () => { const it = obtenerItems()[idx]; return it ? it.id : 0; } };
   }
 

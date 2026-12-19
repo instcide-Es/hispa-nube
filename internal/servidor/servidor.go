@@ -16,25 +16,31 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"hispanube/internal/ajustes"
+	"hispanube/internal/avisos"
 	"hispanube/internal/cola"
 	"hispanube/internal/config"
 	"hispanube/internal/fotos"
 	"hispanube/internal/ratelimit"
 	"hispanube/internal/sesiones"
+	"hispanube/internal/totp"
 	"hispanube/internal/usuarios"
 	"hispanube/web"
 )
 
-// Version del servidor. Fase 4 (archivos, carpetas y documentos: subir, organizar, descargar en
-// zip, previsualizar y compartir carpetas/documentos con el mismo motor de la fase 3).
-const Version = "0.5.0"
+// Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
+// repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
+const Version = "0.6.0"
 
 const (
 	cookieSesion = "nube_sesion"
 	cookieCSRF   = "nube_csrf"
+	cookie2FA    = "nube_2fa" // login a medias: falta el segundo factor
 )
 
 type claveCtx string
@@ -58,6 +64,20 @@ type Servidor struct {
 	frenoAdmin        *ratelimit.Freno
 	frenoClavePublica *ratelimit.Freno // intentos de contraseña de enlaces públicos
 	frenoPublico      *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
+
+	// Segundo factor (2FA). La clave de cifrado del secreto se carga una sola vez de un fichero de
+	// la carpeta de datos (nunca del repositorio). Las entradas «pendientes» guardan, en memoria,
+	// el paso intermedio del login (contraseña correcta, falta el código) durante unos minutos.
+	clave2FA    []byte
+	clave2FAUna sync.Once
+	pend2FA     map[string]pendiente2FA
+	pend2FAMu   sync.Mutex
+}
+
+// pendiente2FA es un login a medias: la contraseña ya era correcta y falta el segundo factor.
+type pendiente2FA struct {
+	usuarioID int64
+	expira    time.Time
 }
 
 // funcionesPlantilla son ayudantes disponibles en las plantillas (formato de fechas en español).
@@ -70,6 +90,7 @@ var funcionesPlantilla = template.FuncMap{
 			"julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
 		return itoa(t.Day()) + " de " + meses[int(t.Month())] + " de " + itoa(t.Year())
 	},
+	"suma": func(a, b int) int { return a + b },
 }
 
 // Nuevo construye el servidor con sus plantillas, la cola de miniaturas y los frenos.
@@ -92,7 +113,22 @@ func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
 		frenoClavePublica: ratelimit.Nuevo(10, 15*time.Minute, 15*time.Minute),
 		// Medios públicos: tope generoso por IP (una galería carga muchas miniaturas de golpe).
 		frenoPublico: ratelimit.Nuevo(600, time.Minute, time.Minute),
+		pend2FA:      map[string]pendiente2FA{},
 	}
+}
+
+// claveTOTP carga (y crea si falta) la clave de cifrado del secreto del 2FA, una sola vez.
+func (s *Servidor) claveTOTP() []byte {
+	s.clave2FAUna.Do(func() {
+		ruta := filepath.Join(s.cfg.RutaDatos, "clave_totp.bin")
+		clave, err := totp.CargarClave(ruta)
+		if err != nil {
+			s.registro.Error("no se pudo cargar la clave de cifrado del 2FA", "error", err)
+			return
+		}
+		s.clave2FA = clave
+	})
+	return s.clave2FA
 }
 
 // ArrancarTareas pone en marcha la cola de miniaturas y la limpieza periódica.
@@ -102,6 +138,7 @@ func (s *Servidor) ArrancarTareas(ctx context.Context) {
 }
 
 func (s *Servidor) mantenimiento(ctx context.Context) {
+	s.tareasPeriodicas(ctx) // una pasada al arrancar
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -114,6 +151,8 @@ func (s *Servidor) mantenimiento(ctx context.Context) {
 			s.frenoCuenta.Limpiar()
 			s.frenoClavePublica.Limpiar()
 			s.frenoPublico.Limpiar()
+			s.limpiarPendientes2FA()
+			s.tareasPeriodicas(ctx)
 		}
 	}
 }
@@ -127,6 +166,7 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.HandleFunc("GET /{$}", s.raizHandler)
 	mux.HandleFunc("GET /acceder", s.accederFormHandler)
 	mux.HandleFunc("POST /acceder", s.accederHacerHandler)
+	mux.HandleFunc("POST /acceder/2fa", s.acceder2FAHandler) // segundo paso del acceso (código TOTP)
 
 	// Enlaces públicos (compartir con gente SIN cuenta). Son las ÚNICAS páginas sin login además
 	// de /acceder, /salud y /emparejar. No pasan por conAuth.
@@ -250,7 +290,54 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /admin/compartido/enlace/{id}/revocar", s.conAdmin(s.adminRevocarEnlaceHandler))
 	mux.Handle("POST /admin/compartido/comparticion/{id}/revocar", s.conAdmin(s.adminRevocarComparticionHandler))
 
+	// --- Fase 5a: papelera de fotos, favoritos, buscar, recuerdos, repetidas, avisos ------------
+	mux.Handle("POST /foto/{id}/borrar", s.conAuth(s.fotoBorrarHandler))
+	mux.Handle("POST /foto/{id}/restaurar", s.conAuth(s.fotoRestaurarHandler))
+	mux.Handle("POST /foto/{id}/purgar", s.conAuth(s.fotoPurgarHandler))
+	mux.Handle("POST /foto/{id}/favorito", s.conAuth(s.fotoFavoritoHandler))
+	mux.Handle("GET /papelera-fotos", s.conAuth(s.papeleraFotosPaginaHandler))
+	mux.Handle("POST /papelera-fotos/vaciar", s.conAuth(s.papeleraFotosVaciarHandler))
+
+	mux.Handle("GET /favoritos", s.conAuth(s.favoritosPaginaHandler))
+	mux.Handle("POST /archivos/{id}/favorito", s.conAuth(s.archFavoritoHandler))
+
+	mux.Handle("GET /buscar", s.conAuth(s.buscarPaginaHandler))
+	mux.Handle("GET /recuerdos", s.conAuth(s.recuerdosPaginaHandler))
+	mux.Handle("GET /repetidas", s.conAuth(s.repetidasPaginaHandler))
+	mux.Handle("POST /repetidas/borrar", s.conAuth(s.repetidasBorrarHandler))
+
+	mux.Handle("GET /avisos", s.conAuth(s.avisosPaginaHandler))
+
+	// Versiones de ficheros (fase 5a).
+	mux.Handle("GET /archivos/{id}/versiones", s.conAuth(s.archVersionesPaginaHandler))
+	mux.Handle("GET /archivos/version/{id}/ver", s.conAuth(s.archVersionVerHandler))
+	mux.Handle("GET /archivos/version/{id}/descargar", s.conAuth(s.archVersionDescargarHandler))
+	mux.Handle("POST /archivos/version/{id}/restaurar", s.conAuth(s.archVersionRestaurarHandler))
+
+	// Seguridad / segundo factor (2FA) del propio usuario (fase 5a).
+	mux.Handle("GET /seguridad", s.conAuth(s.seguridadPaginaHandler))
+	mux.Handle("GET /seguridad/2fa/qr", s.conAuth(s.seguridad2FAQrHandler))
+	mux.Handle("POST /seguridad/2fa/iniciar", s.conAuth(s.seguridad2FAIniciarHandler))
+	mux.Handle("POST /seguridad/2fa/activar", s.conAuth(s.seguridad2FAActivarHandler))
+	mux.Handle("POST /seguridad/2fa/desactivar", s.conAuth(s.seguridad2FADesactivarHandler))
+	mux.Handle("POST /seguridad/2fa/recuperacion", s.conAuth(s.seguridad2FARecuperacionHandler))
+
+	// Ajustes y 2FA desde el panel de administración (fase 5a).
+	mux.Handle("POST /admin/ajustes", s.conAdmin(s.adminAjustesHandler))
+	mux.Handle("POST /admin/usuarios/{id}/quitar-2fa", s.conAdmin(s.adminQuitar2FAHandler))
+
 	return s.conRegistro(s.conCSRF(mux))
+}
+
+// rutaPermitidaSin2FA son las rutas que una cuenta a la que se le exige el 2FA puede usar ANTES de
+// tenerlo activado (lo justo para activarlo o salir).
+func rutaPermitidaSin2FA(ruta string) bool {
+	switch ruta {
+	case "/salir", "/seguridad", "/seguridad/2fa/qr", "/seguridad/2fa/iniciar",
+		"/seguridad/2fa/activar", "/seguridad/2fa/desactivar", "/seguridad/2fa/recuperacion":
+		return true
+	}
+	return false
 }
 
 // --- Middleware ------------------------------------------------------------------------------
@@ -308,6 +395,16 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 				return
 			}
 			escribirJSON(w, http.StatusUnauthorized, map[string]string{"error": "no has iniciado sesión"})
+			return
+		}
+		// Si el administrador EXIGE el segundo factor y esta cuenta aún no lo tiene, no puede usar
+		// nada hasta activarlo: se la manda a «Seguridad» (salvo las rutas que necesita para eso).
+		if !u.TotpActivo && !rutaPermitidaSin2FA(r.URL.Path) && ajustes.Bool(r.Context(), s.bd, ajustes.Exigir2FA) {
+			if esPagina(r.URL.Path) {
+				http.Redirect(w, r, s.prefijo(r)+"/seguridad?exigir=1", http.StatusSeeOther)
+				return
+			}
+			escribirJSON(w, http.StatusForbidden, map[string]string{"error": "tu administrador exige activar el segundo factor"})
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUsuario, u)
@@ -387,6 +484,7 @@ func (s *Servidor) datosBase(r *http.Request) map[string]any {
 	if u := usuarioActual(r); u != nil {
 		d["Usuario"] = u.Nombre
 		d["EsAdmin"] = u.EsAdmin
+		d["Avisos"] = avisos.SinLeer(r.Context(), s.bd, u.ID)
 	}
 	return d
 }
@@ -461,11 +559,13 @@ func esPagina(ruta string) bool {
 	switch ruta {
 	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil",
 		"/compartido", "/compartido-conmigo", "/admin/compartido",
-		"/archivos", "/papelera":
+		"/archivos", "/papelera", "/papelera-fotos", "/favoritos", "/buscar",
+		"/recuerdos", "/repetidas", "/avisos", "/seguridad":
 		return true
 	}
 	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/") ||
-		strings.HasPrefix(ruta, "/compartido/album/") || strings.HasPrefix(ruta, "/compartido/carpeta/")
+		strings.HasPrefix(ruta, "/compartido/album/") || strings.HasPrefix(ruta, "/compartido/carpeta/") ||
+		strings.HasPrefix(ruta, "/archivos/")
 }
 
 func esHTTPS(r *http.Request) bool {

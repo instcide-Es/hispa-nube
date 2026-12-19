@@ -1,0 +1,68 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="buscar">
+  <div class="titulo-pagina">
+    <h1>🔍 Buscar</h1>
+    <p class="sub">Encuentra fotos (por nombre o fecha) y archivos y carpetas (por nombre).</p>
+  </div>
+
+  <form method="get" action="{{.Prefijo}}/buscar" class="form-buscar">
+    <input type="search" name="q" value="{{.Q}}" placeholder="Escribe un nombre…" autocomplete="off" autofocus>
+    <label>Desde <input type="date" name="desde" value="{{.DesdeTxt}}"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{.HastaTxt}}"></label>
+    <label>Tipo
+      <select name="tipo">
+        <option value="" {{if eq .Tipo ""}}selected{{end}}>Todo</option>
+        <option value="fotos" {{if eq .Tipo "fotos"}}selected{{end}}>Solo fotos</option>
+        <option value="archivos" {{if eq .Tipo "archivos"}}selected{{end}}>Solo archivos</option>
+      </select>
+    </label>
+    <button type="submit" class="boton-grande">Buscar</button>
+  </form>
+
+  {{if .Buscado}}
+    {{if .Fotos}}
+    <h2 class="titulo-seccion">Fotos ({{len .Fotos}})</h2>
+    <div class="rejilla">
+      {{range .Fotos}}
+      <a class="celda" href="{{$.Prefijo}}/foto/{{.ID}}">
+        <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+        {{if eq .Tipo "video"}}<span class="marca-video">▶</span>{{end}}
+      </a>
+      {{end}}
+    </div>
+    {{end}}
+
+    {{if .Carpetas}}
+    <h2 class="titulo-seccion">Carpetas ({{len .Carpetas}})</h2>
+    <div class="lista-archivos">
+      {{range .Carpetas}}
+      <div class="fila-arch">
+        <a class="arch-principal" href="{{$.Prefijo}}/archivos?c={{.ID}}">
+          <span class="arch-icono">📁</span><span class="arch-nombre">{{.Nombre}}</span>
+        </a>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    {{if .Archivos}}
+    <h2 class="titulo-seccion">Archivos ({{len .Archivos}})</h2>
+    <div class="lista-archivos">
+      {{range .Archivos}}
+      <div class="fila-arch">
+        <a class="arch-principal" href="{{if .VerEnLinea}}{{$.Prefijo}}/archivos/{{.ID}}/ver{{else}}{{$.Prefijo}}/archivos/{{.ID}}/descargar{{end}}" {{if .VerEnLinea}}target="_blank" rel="noopener"{{end}}>
+          <span class="arch-icono">{{.Icono}}</span><span class="arch-nombre">{{.Nombre}}</span>
+          <span class="arch-detalle">{{.TamanoTxt}}</span>
+        </a>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    {{if and (not .Fotos) (not .Archivos) (not .Carpetas)}}
+    <p class="vacio-grande">No se ha encontrado nada con esa búsqueda.</p>
+    {{end}}
+  {{end}}
+</main>
+{{template "pie" .}}

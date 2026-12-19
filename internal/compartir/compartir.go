@@ -433,9 +433,10 @@ func AlbumesCompartidosConmigo(ctx context.Context, bd *sql.DB, usuarioID int64)
 	filas, err := bd.QueryContext(ctx, `
 		SELECT a.id, a.nombre, COALESCE(du.usuario,''),
 		       MAX(CASE WHEN c.permiso = 'editar' THEN 2 ELSE 1 END) AS permiso_max,
-		       (SELECT COUNT(*) FROM album_fotos af WHERE af.album_id = a.id) AS num,
+		       (SELECT COUNT(*) FROM album_fotos af JOIN fotos f ON f.id = af.foto_id
+		          WHERE af.album_id = a.id AND f.borrado = 0) AS num,
 		       COALESCE((SELECT af.foto_id FROM album_fotos af JOIN fotos f ON f.id = af.foto_id
-		                  WHERE af.album_id = a.id ORDER BY f.tomada DESC, f.id DESC LIMIT 1), 0)
+		                  WHERE af.album_id = a.id AND f.borrado = 0 ORDER BY f.tomada DESC, f.id DESC LIMIT 1), 0)
 		  FROM comparticiones c
 		  JOIN albumes a   ON c.tipo_recurso = 'album' AND a.id = c.recurso_id
 		  LEFT JOIN usuarios du ON du.id = a.usuario_id
@@ -501,6 +502,11 @@ func PermisoSobreAlbum(ctx context.Context, bd *sql.DB, usuarioID, albumID int64
 // está en un álbum compartido con él, o porque la foto en sí se le ha compartido. (No cuenta ser
 // el dueño: para lo propio está el acceso normal.)
 func PuedeVerFotoCompartida(ctx context.Context, bd *sql.DB, usuarioID, fotoID int64) bool {
+	// Una foto en la papelera no se ve por compartición (ni aunque siga en un álbum compartido).
+	var borrada int
+	if err := bd.QueryRowContext(ctx, `SELECT borrado FROM fotos WHERE id = ?`, fotoID).Scan(&borrada); err != nil || borrada != 0 {
+		return false
+	}
 	// ¿La foto está en algún álbum compartido conmigo?
 	var n int
 	_ = bd.QueryRowContext(ctx, `
@@ -540,7 +546,7 @@ func FotosDeAlbum(ctx context.Context, bd *sql.DB, albumID int64) ([]FotoEnAlbum
 	filas, err := bd.QueryContext(ctx, `
 		SELECT f.id, f.tipo, f.mini_estado, f.duracion_s
 		  FROM album_fotos af JOIN fotos f ON f.id = af.foto_id
-		 WHERE af.album_id = ?
+		 WHERE af.album_id = ? AND f.borrado = 0
 		 ORDER BY f.tomada DESC, f.id DESC`, albumID)
 	if err != nil {
 		return nil, err

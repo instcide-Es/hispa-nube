@@ -43,10 +43,12 @@ func Crear(ctx context.Context, bd *sql.DB, usuarioID int64, nombre string) (int
 func Listar(ctx context.Context, bd *sql.DB, usuarioID int64) ([]Album, error) {
 	filas, err := bd.QueryContext(ctx, `
 		SELECT a.id, a.nombre, a.creado,
-		       (SELECT COUNT(*) FROM album_fotos af WHERE af.album_id = a.id) AS num,
+		       (SELECT COUNT(*) FROM album_fotos af
+		          JOIN fotos f ON f.id = af.foto_id
+		         WHERE af.album_id = a.id AND f.borrado = 0) AS num,
 		       COALESCE((SELECT af.foto_id FROM album_fotos af
 		                   JOIN fotos f ON f.id = af.foto_id
-		                  WHERE af.album_id = a.id
+		                  WHERE af.album_id = a.id AND f.borrado = 0
 		                  ORDER BY f.tomada DESC, f.id DESC LIMIT 1), 0) AS portada
 		  FROM albumes a
 		 WHERE a.usuario_id = ?
@@ -100,7 +102,7 @@ func FotosDe(ctx context.Context, bd *sql.DB, albumID, usuarioID int64) ([]FotoE
 		  FROM album_fotos af
 		  JOIN fotos f   ON f.id = af.foto_id
 		  JOIN albumes a ON a.id = af.album_id
-		 WHERE af.album_id = ? AND a.usuario_id = ? AND f.usuario_id = ?
+		 WHERE af.album_id = ? AND a.usuario_id = ? AND f.usuario_id = ? AND f.borrado = 0
 		 ORDER BY f.tomada DESC, f.id DESC`, albumID, usuarioID, usuarioID)
 	if err != nil {
 		return nil, err
