@@ -23,6 +23,16 @@
         <TextView android:id="@+id/sesion"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="No has entrado todavía." android:textSize="18sp" android:textStyle="bold" />
+
+        <Button android:id="@+id/boton_qr"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="📷 Escanear QR para entrar" android:textSize="20sp"
+            android:padding="14dp" android:layout_marginTop="8dp" />
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="La forma más fácil: en la web, menú «Conectar móvil», sale un QR; escanéalo y listo. O entra a mano abajo."
+            android:textSize="15sp" android:textColor="#51607A" android:paddingBottom="6dp" />
+
         <EditText android:id="@+id/usuario"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:hint="Usuario" android:textSize="18sp" android:inputType="text" android:autofillHints="username" />

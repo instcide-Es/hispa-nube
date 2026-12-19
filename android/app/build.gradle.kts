@@ -16,8 +16,8 @@ android {
         applicationId = "es.hispados.hispanube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         buildConfigField("String", "URL_DEFECTO", "\"$urlDefecto\"")
     }
 
@@ -56,4 +56,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Escaneo de QR (login por QR): ZXing embebido (Apache-2.0).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

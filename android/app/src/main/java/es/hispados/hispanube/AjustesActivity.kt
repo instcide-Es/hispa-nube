@@ -21,9 +21,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Ajustes: dirección del servidor, entrar/salir, carpetas a copiar, solo wifi y batería. */
 class AjustesActivity : AppCompatActivity() {
@@ -37,7 +40,15 @@ class AjustesActivity : AppCompatActivity() {
     private lateinit var cWifi: CheckBox
     private lateinit var cont: LinearLayout
     private lateinit var pBar: ProgressBar
+    private lateinit var bQr: Button
     private val checksCarpetas = ArrayList<Pair<String, CheckBox>>()
+
+    // Resultado del escaneo de QR (la cámara y el permiso los gestiona la pantalla de escaneo).
+    private val escanearQr =
+        registerForActivityResult(ScanContract()) { res ->
+            if (res.contents.isNullOrBlank()) tSesion.text = "Escaneo cancelado."
+            else procesarQr(res.contents)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +62,8 @@ class AjustesActivity : AppCompatActivity() {
         cWifi = findViewById(R.id.solo_wifi)
         cont = findViewById(R.id.carpetas)
         pBar = findViewById(R.id.progreso)
+        bQr = findViewById(R.id.boton_qr)
+        bQr.setOnClickListener { lanzarEscaneo() }
 
         // Prefijamos la dirección sugerida (si no hay una guardada) para que el usuario no tenga
         // que escribirla: así el botón «Entrar» ya funciona sin más pasos.
@@ -70,12 +83,14 @@ class AjustesActivity : AppCompatActivity() {
         if (AlmacenSeguro.haySesion(this)) {
             tSesion.text = "Conectado como: " + AlmacenSeguro.usuario(this)
             bSalir.visibility = Button.VISIBLE
+            bQr.visibility = Button.GONE
             eUsuario.visibility = EditText.GONE
             eClave.visibility = EditText.GONE
             bEntrar.visibility = Button.GONE
         } else {
             tSesion.text = "No has entrado todavía."
             bSalir.visibility = Button.GONE
+            bQr.visibility = Button.VISIBLE
             eUsuario.visibility = EditText.VISIBLE
             eClave.visibility = EditText.VISIBLE
             bEntrar.visibility = Button.VISIBLE
@@ -112,6 +127,53 @@ class AjustesActivity : AppCompatActivity() {
                 else sel.contains(c.id)
                 cont.addView(cb)
                 checksCarpetas.add(Pair(c.id, cb))
+            }
+        }
+    }
+
+    private fun lanzarEscaneo() {
+        val opts = ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Apunta la cámara al código QR de la web (menú «Conectar móvil»)")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+        escanearQr.launch(opts)
+    }
+
+    private fun procesarQr(contenido: String) {
+        val url: String
+        val codigo: String
+        try {
+            val j = JSONObject(contenido)
+            url = j.optString("url").trim().trimEnd('/')
+            codigo = j.optString("codigo").trim()
+        } catch (e: Exception) {
+            tSesion.text = "⚠ Ese código QR no es de Hispa Nube."
+            return
+        }
+        if (url.isBlank() || codigo.isBlank()) {
+            tSesion.text = "⚠ Ese código QR no es de Hispa Nube."
+            return
+        }
+        Ajustes.servidorUrl = url
+        eUrl.setText(url)
+        pBar.visibility = ProgressBar.VISIBLE
+        tSesion.text = "Conectando el móvil…"
+        lifecycleScope.launch {
+            try {
+                val disp = Build.MANUFACTURER + " " + Build.MODEL
+                val (token, nombre) = withContext(Dispatchers.IO) {
+                    ApiCliente(url, null).emparejar(codigo, disp)
+                }
+                AlmacenSeguro.guardarToken(applicationContext, token, nombre)
+                Toast.makeText(this@AjustesActivity, "¡Listo! Móvil conectado.", Toast.LENGTH_LONG).show()
+                pintarSesion(); pintarCarpetas()
+            } catch (e: ApiError) {
+                tSesion.text = "⚠ " + (e.message ?: "No se pudo conectar el móvil.")
+            } catch (e: Exception) {
+                tSesion.text = "⚠ No puedo conectar con el servidor. Revisa tu conexión."
+            } finally {
+                pBar.visibility = ProgressBar.GONE
             }
         }
     }

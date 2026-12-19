@@ -31,6 +31,11 @@ type Config struct {
 	// Cuota de espacio por usuario por defecto, en MB. 0 = sin límite. Se puede afinar por
 	// usuario desde el panel de administración (la cuota del usuario, si es > 0, manda).
 	CuotaMBDefecto int
+
+	// Dirección PÚBLICA que se mete en el QR de «Conectar un móvil» (la que usará la app, p. ej.
+	// la del dominio público). Si queda vacía, se deduce de la petición. NO va en el repositorio:
+	// se pone en el config real (no versionado).
+	UrlPublica string
 }
 
 // valoresPorDefecto devuelve una configuración razonable antes de leer el fichero.
@@ -103,6 +108,8 @@ func Cargar(ruta string) (Config, error) {
 				return Config{}, fmt.Errorf("línea %d: cuota_mb_defecto debe ser un entero ≥ 0 (0 = sin límite): %q", nLinea, valor)
 			}
 			cfg.CuotaMBDefecto = n
+		case "url_publica":
+			cfg.UrlPublica = strings.TrimRight(valor, "/")
 		default:
 			return Config{}, fmt.Errorf("línea %d: clave desconocida: %q", nLinea, clave)
 		}

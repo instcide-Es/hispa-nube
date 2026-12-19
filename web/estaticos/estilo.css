@@ -441,3 +441,8 @@ a { color: var(--azul-oscuro); }
 .chip-miembro { display:flex; align-items:center; gap:.4rem; background:#eef2f7; border-radius:999px; padding:.2rem .4rem .2rem .7rem; }
 .chip-miembro button { border:none; background:#cdd7e4; border-radius:999px; width:1.5rem; height:1.5rem; cursor:pointer; }
 .vacio { color:#51607a; }
+
+/* ===== Conectar un móvil (QR) ===== */
+.qr-caja { display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center; background:#fff; border:1px solid #d9e2ec; border-radius:12px; padding:1.2rem; margin:1rem 0; }
+.qr-img { width:320px; height:320px; max-width:80vw; image-rendering:pixelated; border:1px solid #eef2f7; }
+.qr-pasos { font-size:1.15rem; line-height:1.9; }

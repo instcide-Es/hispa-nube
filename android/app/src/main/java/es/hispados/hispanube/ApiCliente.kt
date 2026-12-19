@@ -61,6 +61,26 @@ class ApiCliente(baseUrl: String, private val token: String?) {
         }
     }
 
+    /** Canjea el código de un QR de «Conectar un móvil» por el token de app. Devuelve (token, nombre). */
+    fun emparejar(codigo: String, dispositivo: String): Pair<String, String> {
+        val c = abrir("/api/v1/emparejar", "POST")
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        val cuerpo = JSONObject().put("codigo", codigo).put("dispositivo", dispositivo)
+        try {
+            c.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
+            val j = JSONObject(leer(c))
+            if (c.responseCode == 200) return Pair(j.getString("token"), j.optString("usuario", ""))
+            throw ApiError(j.optString("error", "No se pudo emparejar."))
+        } catch (e: ApiError) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("No se pudo conectar con el servidor.", e)
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Cuántas fotos/vídeos hay en la nube de este usuario. */
     fun resumenEnNube(): Long {
         val c = abrir("/api/v1/resumen", "GET")

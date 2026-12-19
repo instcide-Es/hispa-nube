@@ -34,6 +34,14 @@ El `local.properties` (con `sdk.dir`) y las carpetas `build/` y `.gradle/` **no*
 2. Ábrelo; Android pedirá permitir «instalar apps de esta fuente»: acéptalo.
 3. Abre **Hispa Nube**.
 
+## Entrar (dos maneras)
+
+- **Por QR (lo más fácil):** en la web, con tu sesión abierta, entra en el menú **«Conectar
+  móvil»**: sale un **QR**. En la app pulsa **«Escanear QR para entrar»**, apunta al código y el
+  móvil queda configurado solo (sin escribir dirección ni contraseña). El QR caduca pronto y
+  sirve una sola vez.
+- **A mano:** escribe la dirección del servidor y tu usuario y contraseña, y pulsa **Entrar**.
+
 ## Activar la copia automática (paso a paso)
 
 1. **Ajustes** → escribe la **dirección de tu nube** (te la da el administrador) y pulsa

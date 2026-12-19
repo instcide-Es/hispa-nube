@@ -1,0 +1,25 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="conectar-movil">
+  <div class="titulo-pagina">
+    <h1>Conectar un móvil</h1>
+    <p class="sub">Escanea este código con la app <strong>Hispa Nube</strong> y el móvil quedará configurado solo: no tienes que escribir la dirección ni tu contraseña.</p>
+  </div>
+
+  <div class="qr-caja">
+    <img class="qr-img" src="{{.Prefijo}}/conectar-movil/qr" alt="Código QR para conectar el móvil" width="320" height="320">
+    <ol class="qr-pasos">
+      <li>Abre la app <strong>Hispa Nube</strong> en el móvil.</li>
+      <li>Pulsa <strong>«Escanear QR»</strong> y apunta a este código.</li>
+      <li>Listo: el móvil entra en tu cuenta.</li>
+    </ol>
+  </div>
+
+  <p class="aviso-ok" role="status">Este código caduca en {{.Minutos}} minutos y sirve una sola vez. Si caduca, recarga la página para obtener otro.</p>
+  <p class="sub">Solo tú, con tu sesión abierta, puedes crear el código de tu móvil. Es como dar acceso a tu cuenta: no lo compartas.</p>
+
+  <form method="get" action="{{.Prefijo}}/conectar-movil">
+    <button type="submit" class="boton-grande">Generar otro código</button>
+  </form>
+</main>
+{{template "pie" .}}

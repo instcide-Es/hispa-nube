@@ -112,6 +112,8 @@ func (s *Servidor) Manejador() http.Handler {
 
 	// Protegidas (requieren sesión).
 	mux.Handle("POST /salir", s.conAuth(s.salirHandler))
+	mux.Handle("GET /conectar-movil", s.conAuth(s.conectarMovilPaginaHandler))
+	mux.Handle("GET /conectar-movil/qr", s.conAuth(s.conectarMovilQrHandler))
 	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
 	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
 	mux.Handle("GET /subir", s.conAuth(s.subirPaginaHandler))
@@ -134,6 +136,7 @@ func (s *Servidor) Manejador() http.Handler {
 	// Se autentica con token «Bearer» (no cookies), por eso se salta el CSRF (ver conCSRF).
 	// Cada token es revocable y se guarda en la base solo como hash (nunca en claro).
 	mux.HandleFunc("POST /api/v1/acceder", s.apiAccederAppHandler) // login de la app → token
+	mux.HandleFunc("POST /api/v1/emparejar", s.apiEmparejarHandler) // canjear el código del QR → token
 	mux.Handle("GET /api/v1/yo", s.conAPIAuth(s.apiYoHandler))
 	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler)) // revoca el token
 	mux.Handle("GET /api/v1/resumen", s.conAPIAuth(s.apiResumenHandler)) // totales de la nube
@@ -364,7 +367,7 @@ func esMetodoInseguro(m string) bool {
 }
 
 func esPagina(ruta string) bool {
-	if ruta == "/fotos" || ruta == "/subir" || ruta == "/albumes" || ruta == "/admin" {
+	if ruta == "/fotos" || ruta == "/subir" || ruta == "/albumes" || ruta == "/admin" || ruta == "/conectar-movil" {
 		return true
 	}
 	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/")
