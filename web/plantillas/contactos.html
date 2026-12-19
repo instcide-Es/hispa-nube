@@ -1,0 +1,47 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="contactos">
+  <div class="titulo-pagina">
+    <h1>👥 Contactos</h1>
+    <p class="sub">{{if .Num}}{{.Num}} contactos{{else}}Aún no hay contactos{{end}}. Se sincronizan solos con tu móvil (iPhone o DAVx5). Aquí puedes verlos y editarlos.</p>
+  </div>
+
+  {{if .Mensaje}}<p class="aviso-ok">{{.Mensaje}}</p>{{end}}
+
+  <div class="herramientas">
+    <a href="{{.Prefijo}}/contactos/nuevo" class="boton-grande">➕ Nuevo contacto</a>
+    <a href="{{.Prefijo}}/contactos/exportar.vcf" class="boton-sec">⬇️ Exportar todos (.vcf)</a>
+    <a href="{{.Prefijo}}/seguridad#agenda" class="boton-sec">📱 Conectar el móvil</a>
+  </div>
+
+  <form class="tarjeta" method="post" action="{{.Prefijo}}/contactos/importar" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label><b>Importar</b> contactos desde un fichero <code>.vcf</code> (red de seguridad al cambiar de móvil):</label>
+    <input type="file" name="fichero" accept=".vcf,text/vcard" required>
+    <button type="submit" class="boton-sec">Importar</button>
+  </form>
+
+  {{if .Contactos}}
+  <ul class="lista-agenda">
+    {{range .Contactos}}
+    <li class="fila-agenda">
+      <div class="fa-datos">
+        <span class="fa-nombre">{{if .Nombre}}{{.Nombre}}{{else}}(sin nombre){{end}}</span>
+        {{if .Extra1}}<span class="fa-sub">📞 {{.Extra1}}</span>{{end}}
+        {{if .Extra2}}<span class="fa-sub">✉️ {{.Extra2}}</span>{{end}}
+      </div>
+      <div class="fa-acciones">
+        <a href="{{$.Prefijo}}/contactos/{{.ID}}/editar" class="boton-sec">Editar</a>
+        <form method="post" action="{{$.Prefijo}}/contactos/{{.ID}}/borrar" onsubmit="return confirm('¿Borrar este contacto?')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Borrar</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="vacio-grande"><p>📇 Todavía no hay contactos. Crea uno o conecta tu móvil.</p></div>
+  {{end}}
+</main>
+{{template "pie" .}}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"hispanube/internal/contrasenasapp"
 	"hispanube/internal/totp"
 	"hispanube/internal/usuarios"
 
@@ -134,6 +135,10 @@ func (s *Servidor) datosSeguridad(r *http.Request, u *usuarios.Usuario, codigosN
 		"Error":         errMsg,
 		"Exigido":       r.URL.Query().Get("exigir") == "1",
 	}
+	// Contraseñas de aplicación y datos para conectar el móvil (fase 5b).
+	appPasses, _ := contrasenasapp.Listar(r.Context(), s.bd, u.ID)
+	d["AppPasses"] = appPasses
+	d["DAVServidor"] = r.Host
 	return d
 }
 

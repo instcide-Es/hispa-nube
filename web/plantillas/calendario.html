@@ -1,0 +1,46 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="calendario">
+  <div class="titulo-pagina">
+    <h1>📅 Calendario</h1>
+    <p class="sub">{{if .Num}}{{.Num}} eventos{{else}}Aún no hay eventos{{end}}. Se sincronizan solos con tu móvil (iPhone o DAVx5).</p>
+  </div>
+
+  {{if .Mensaje}}<p class="aviso-ok">{{.Mensaje}}</p>{{end}}
+
+  <div class="herramientas">
+    <a href="{{.Prefijo}}/calendario/nuevo" class="boton-grande">➕ Nuevo evento</a>
+    <a href="{{.Prefijo}}/calendario/exportar.ics" class="boton-sec">⬇️ Exportar todo (.ics)</a>
+    <a href="{{.Prefijo}}/seguridad#agenda" class="boton-sec">📱 Conectar el móvil</a>
+  </div>
+
+  <form class="tarjeta" method="post" action="{{.Prefijo}}/calendario/importar" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label><b>Importar</b> eventos desde un fichero <code>.ics</code>:</label>
+    <input type="file" name="fichero" accept=".ics,text/calendar" required>
+    <button type="submit" class="boton-sec">Importar</button>
+  </form>
+
+  {{if .Eventos}}
+  <ul class="lista-agenda">
+    {{range .Eventos}}
+    <li class="fila-agenda">
+      <div class="fa-datos">
+        <span class="fa-nombre">{{if .Nombre}}{{.Nombre}}{{else}}(sin título){{end}}</span>
+        <span class="fa-sub">🕑 {{.Extra1}}{{if .Extra2}} → {{.Extra2}}{{end}}{{if .TodoDia}} · todo el día{{end}}</span>
+      </div>
+      <div class="fa-acciones">
+        <a href="{{$.Prefijo}}/calendario/{{.ID}}/editar" class="boton-sec">Editar</a>
+        <form method="post" action="{{$.Prefijo}}/calendario/{{.ID}}/borrar" onsubmit="return confirm('¿Borrar este evento?')">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button type="submit" class="boton-sec peligro">Borrar</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="vacio-grande"><p>📆 Todavía no hay eventos. Crea uno o conecta tu móvil.</p></div>
+  {{end}}
+</main>
+{{template "pie" .}}

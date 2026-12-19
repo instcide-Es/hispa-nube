@@ -102,3 +102,32 @@ En `android/` (copia automática del carrete en segundo plano, subida reanudable
 
 Repositorio con licencia **GPL-2.0 o posterior** (ver `LICENSE`). La configuración real, la base
 de datos, los originales y las miniaturas **no** se versionan (ver `.gitignore`).
+
+## Agenda: contactos (CardDAV) y calendario (CalDAV) — fase 5b
+
+Cada usuario tiene su libreta y su calendario, aislados del resto. Se sincronizan con el móvil por
+los **estándares**: el iPhone sin instalar nada y Android con **DAVx5**. En la web (menú
+**Contactos** y **Calendario**) se pueden ver y editar, y **exportar/importar** `.vcf` / `.ics`
+como red de seguridad.
+
+- **Descubrimiento:** `/.well-known/carddav` y `/.well-known/caldav` redirigen a `/dav/`.
+- **Rutas DAV:** principal `/dav/p/<usuario>/`, libreta `/dav/co/<usuario>/principal/`,
+  calendario `/dav/ca/<usuario>/principal/`. Objetos `.vcf`/`.ics` dentro de cada colección.
+- **Autenticación:** HTTP Basic **solo por HTTPS**. Con 2FA, el iPhone y DAVx5 no saben hacer
+  TOTP: se usa una **contraseña de aplicación** (se crea y revoca en **Seguridad**; se enseña una
+  sola vez). Sin 2FA vale también la contraseña normal de la cuenta. Freno de fuerza bruta por IP
+  y cuenta; caché corta en memoria que se vacía al revocar (el corte es inmediato).
+- **Sincronización:** PROPFIND, REPORT (`sync-collection`, `addressbook-multiget`,
+  `calendar-multiget`, `*-query`), GET/PUT/DELETE con ETag e If-Match/If-None-Match. Cada colección
+  lleva un contador (`sync_seq`/getctag); los borrados dejan lápida para que el móvil se entere.
+
+### Cambiar de móvil / restaurar (el fallo típico de Nextcloud: tener el export a mano)
+
+1. En el móvil nuevo, instala la **app de Hispa Nube** (fotos) y entra: las **fotos** vuelven solas.
+2. Configura **CardDAV/CalDAV** (iPhone nativo, o DAVx5 en Android) apuntando al servidor con el
+   usuario y una **contraseña de aplicación**: **contactos y calendario** vuelven solos.
+3. Red de seguridad: desde la web, **exporta** todos los contactos (`.vcf`) y el calendario
+   (`.ics`) de vez en cuando; si algo falla, se **importan** de vuelta desde la misma web.
+
+Los pasos concretos para iPhone y Android están escritos, en español y en grande, dentro de la
+propia web, en **Seguridad → Conectar tus contactos y tu calendario**.

@@ -1,0 +1,24 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="evento-editar">
+  <div class="titulo-pagina">
+    <h1>{{if .Nuevo}}➕ Nuevo evento{{else}}✏️ Editar evento{{end}}</h1>
+  </div>
+  <form class="tarjeta form-admin" method="post" action="{{.Accion}}">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label>Título</label>
+    <input type="text" name="resumen" value="{{.Resumen}}" required autofocus>
+    <label>Empieza</label>
+    <input type="datetime-local" name="inicio" value="{{.Inicio}}">
+    <p class="sub">Para un evento de día entero, escribe solo la fecha (p. ej. 2026-12-25).</p>
+    <label>Termina</label>
+    <input type="datetime-local" name="fin" value="{{.Fin}}">
+    <label>Descripción</label>
+    <textarea name="descripcion" rows="3">{{.Descripcion}}</textarea>
+    <div class="herramientas">
+      <button type="submit" class="boton-grande">Guardar</button>
+      <a href="{{.Prefijo}}/calendario" class="boton-sec">Cancelar</a>
+    </div>
+  </form>
+</main>
+{{template "pie" .}}

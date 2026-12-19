@@ -1,0 +1,25 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="contacto-editar">
+  <div class="titulo-pagina">
+    <h1>{{if .Nuevo}}➕ Nuevo contacto{{else}}✏️ Editar contacto{{end}}</h1>
+  </div>
+  <form class="tarjeta form-admin" method="post" action="{{.Accion}}">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label>Nombre</label>
+    <input type="text" name="nombre" value="{{.Nombre}}" autofocus>
+    <label>Apellidos</label>
+    <input type="text" name="apellidos" value="{{.Apellidos}}">
+    <label>Teléfono</label>
+    <input type="tel" name="telefono" value="{{.Telefono}}">
+    <label>Correo</label>
+    <input type="email" name="correo" value="{{.Correo}}">
+    <label>Notas</label>
+    <textarea name="notas" rows="3">{{.Notas}}</textarea>
+    <div class="herramientas">
+      <button type="submit" class="boton-grande">Guardar</button>
+      <a href="{{.Prefijo}}/contactos" class="boton-sec">Cancelar</a>
+    </div>
+  </form>
+</main>
+{{template "pie" .}}

@@ -3,7 +3,7 @@
 <main class="contenido" data-pagina="seguridad">
   <div class="titulo-pagina">
     <h1>🔒 Seguridad</h1>
-    <p class="sub">Tu cuenta: <b>{{.Usuario}}</b>. Aquí activas el segundo factor (un código que cambia cada poco), para que entrar necesite tu contraseña Y tu móvil.</p>
+    <p class="sub">Tu cuenta: <b>{{.Usuario}}</b>. Aquí activas el segundo factor, creas contraseñas de aplicación para el móvil y conectas tus contactos y tu calendario.</p>
   </div>
 
   {{if .Exigido}}<p class="aviso-mal">Tu administrador exige el segundo factor: actívalo para poder usar la nube.</p>{{end}}
@@ -20,6 +20,7 @@
   </section>
   {{end}}
 
+  <!-- ===================== SEGUNDO FACTOR (2FA) ===================== -->
   {{if .Activo}}
     <section class="tarjeta">
       <h2>✅ Segundo factor ACTIVADO</h2>
@@ -60,5 +61,74 @@
       </form>
     </section>
   {{end}}
+
+  <!-- ===================== CONTRASEÑAS DE APLICACIÓN ===================== -->
+  <section class="tarjeta" id="app-pass">
+    <h2>🔑 Contraseñas de aplicación</h2>
+    <p>Son contraseñas aparte, largas y al azar, para conectar programas que <b>no</b> saben pedir el código del segundo factor: el iPhone (Contactos y Calendario) o DAVx5 en Android. Puedes revocar cada una sin tocar tu contraseña de verdad.</p>
+
+    {{if .AppPassNueva}}
+    <div class="aviso-ok">
+      <p><b>Contraseña creada «{{.AppPassNombre}}».</b> Cópiala ahora: no se vuelve a enseñar.</p>
+      <p class="app-pass-clave"><code>{{.AppPassNueva}}</code></p>
+      <p class="sub">Al teclearla en el móvil da igual que pongas o quites los espacios.</p>
+    </div>
+    {{end}}
+
+    <form method="post" action="{{.Prefijo}}/seguridad/app/crear" class="form-admin">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label>Nombre para recordar dónde la usas (p. ej. «Mi iPhone»):</label>
+      <input type="text" name="nombre" maxlength="60" placeholder="Mi iPhone" required>
+      <button type="submit" class="boton-grande">Crear contraseña de aplicación</button>
+    </form>
+
+    {{if .AppPasses}}
+    <table class="tabla-admin">
+      <thead><tr><th>Nombre</th><th>Creada</th><th>Último uso</th><th></th></tr></thead>
+      <tbody>
+        {{range .AppPasses}}
+        <tr{{if .Revocada}} class="apagado"{{end}}>
+          <td>{{.Nombre}}</td>
+          <td>{{.Creado}}</td>
+          <td>{{if .Visto}}{{.Visto}}{{else}}—{{end}}</td>
+          <td>
+            {{if .Revocada}}<span class="sub">revocada</span>
+            {{else}}
+            <form method="post" action="{{$.Prefijo}}/seguridad/app/{{.ID}}/revocar" onsubmit="return confirm('¿Revocar esta contraseña de aplicación? El dispositivo que la use dejará de sincronizar.')">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button type="submit" class="boton-sec peligro">Revocar</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </section>
+
+  <!-- ===================== CONECTAR CONTACTOS Y CALENDARIO ===================== -->
+  <section class="tarjeta" id="agenda">
+    <h2>📱 Conectar tus contactos y tu calendario</h2>
+    <p>Tus contactos y tu calendario viajan por los estándares <b>CardDAV</b> y <b>CalDAV</b>: el iPhone los sincroniza sin instalar nada y Android con la app gratuita <b>DAVx5</b>. Al cambiar de móvil, vuelven solos.</p>
+
+    <h3>En un iPhone / iPad</h3>
+    <ol class="pasos">
+      <li>Ajustes → <b>Aplicaciones</b> → <b>Contactos</b> → <b>Cuentas</b> → <b>Añadir cuenta</b> → <b>Otra</b>.</li>
+      <li>«Añadir cuenta CardDAV». Servidor: <code>{{.DAVServidor}}</code></li>
+      <li>Usuario: <code>{{.Usuario}}</code>. Contraseña: la <b>contraseña de aplicación</b> de arriba.</li>
+      <li>Repite con «Añadir cuenta CalDAV» para el calendario (mismo servidor, usuario y contraseña).</li>
+    </ol>
+
+    <h3>En Android (con DAVx5)</h3>
+    <ol class="pasos">
+      <li>Instala <b>DAVx5</b> (en Google Play o F-Droid).</li>
+      <li>Botón «+» → <b>Acceso con URL y nombre de usuario</b>.</li>
+      <li>URL base: <code>https://{{.DAVServidor}}/dav/</code></li>
+      <li>Usuario: <code>{{.Usuario}}</code>. Contraseña: la <b>contraseña de aplicación</b>.</li>
+      <li>DAVx5 descubre tu libreta y tu calendario; marca las dos y activa la sincronización.</li>
+    </ol>
+    <p class="sub">Dirección directa de la libreta (por si tu cliente la pide a mano): <code>https://{{.DAVServidor}}/dav/co/{{.Usuario}}/principal/</code> · calendario: <code>https://{{.DAVServidor}}/dav/ca/{{.Usuario}}/principal/</code></p>
+  </section>
 </main>
 {{template "pie" .}}

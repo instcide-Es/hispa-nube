@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -72,6 +72,10 @@ type Servidor struct {
 	clave2FAUna sync.Once
 	pend2FA     map[string]pendiente2FA
 	pend2FAMu   sync.Mutex
+
+	// Caché de autenticación DAV (fase 5b): evita rehashear en cada sincronización.
+	davCache   map[string]entradaDAVCache
+	davCacheMu sync.Mutex
 }
 
 // pendiente2FA es un login a medias: la contraseña ya era correcta y falta el segundo factor.
@@ -114,6 +118,7 @@ func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
 		// Medios públicos: tope generoso por IP (una galería carga muchas miniaturas de golpe).
 		frenoPublico: ratelimit.Nuevo(600, time.Minute, time.Minute),
 		pend2FA:      map[string]pendiente2FA{},
+		davCache:     map[string]entradaDAVCache{},
 	}
 }
 
@@ -326,6 +331,36 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /admin/ajustes", s.conAdmin(s.adminAjustesHandler))
 	mux.Handle("POST /admin/usuarios/{id}/quitar-2fa", s.conAdmin(s.adminQuitar2FAHandler))
 
+	// --- Descubrimiento y servidor CardDAV/CalDAV (fase 5b) ----------------------------------
+	// Sin cookies: usan Basic Auth (o contraseña de aplicación) sobre HTTPS; se saltan el CSRF.
+	mux.HandleFunc("/.well-known/carddav", s.bienConocidoHandler)
+	mux.HandleFunc("/.well-known/caldav", s.bienConocidoHandler)
+	mux.HandleFunc("/dav", s.davHandler)
+	mux.HandleFunc("/dav/", s.davHandler)
+
+	// --- Agenda en la web (fase 5b): ver/editar contactos y calendario, export/import ---------
+	mux.Handle("GET /contactos", s.conAuth(s.contactosPaginaHandler))
+	mux.Handle("GET /contactos/nuevo", s.conAuth(s.contactoNuevoFormHandler))
+	mux.Handle("POST /contactos/nuevo", s.conAuth(s.contactoNuevoGuardarHandler))
+	mux.Handle("GET /contactos/exportar.vcf", s.conAuth(s.contactosExportarHandler))
+	mux.Handle("POST /contactos/importar", s.conAuth(s.contactosImportarHandler))
+	mux.Handle("GET /contactos/{id}/editar", s.conAuth(s.contactoEditarFormHandler))
+	mux.Handle("POST /contactos/{id}/editar", s.conAuth(s.contactoEditarGuardarHandler))
+	mux.Handle("POST /contactos/{id}/borrar", s.conAuth(s.contactoBorrarHandler))
+
+	mux.Handle("GET /calendario", s.conAuth(s.calendarioPaginaHandler))
+	mux.Handle("GET /calendario/nuevo", s.conAuth(s.eventoNuevoFormHandler))
+	mux.Handle("POST /calendario/nuevo", s.conAuth(s.eventoNuevoGuardarHandler))
+	mux.Handle("GET /calendario/exportar.ics", s.conAuth(s.calendarioExportarHandler))
+	mux.Handle("POST /calendario/importar", s.conAuth(s.calendarioImportarHandler))
+	mux.Handle("GET /calendario/{id}/editar", s.conAuth(s.eventoEditarFormHandler))
+	mux.Handle("POST /calendario/{id}/editar", s.conAuth(s.eventoEditarGuardarHandler))
+	mux.Handle("POST /calendario/{id}/borrar", s.conAuth(s.eventoBorrarHandler))
+
+	// Contraseñas de aplicación (gestión desde la página de Seguridad).
+	mux.Handle("POST /seguridad/app/crear", s.conAuth(s.appPassCrearHandler))
+	mux.Handle("POST /seguridad/app/{id}/revocar", s.conAuth(s.appPassRevocarHandler))
+
 	return s.conRegistro(s.conCSRF(mux))
 }
 
@@ -350,7 +385,9 @@ func (s *Servidor) conCSRF(siguiente http.Handler) http.Handler {
 		// La API de la app (/api/v1/) se autentica con un token «Bearer», no con cookies:
 		// el CSRF (que protege a las peticiones autenticadas por cookie de sesión) no le
 		// aplica, así que se salta esta comprobación para esas rutas.
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") ||
+			strings.HasPrefix(r.URL.Path, "/dav/") || r.URL.Path == "/dav" ||
+			strings.HasPrefix(r.URL.Path, "/.well-known/") {
 			siguiente.ServeHTTP(w, r)
 			return
 		}
@@ -560,12 +597,14 @@ func esPagina(ruta string) bool {
 	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil",
 		"/compartido", "/compartido-conmigo", "/admin/compartido",
 		"/archivos", "/papelera", "/papelera-fotos", "/favoritos", "/buscar",
-		"/recuerdos", "/repetidas", "/avisos", "/seguridad":
+		"/recuerdos", "/repetidas", "/avisos", "/seguridad",
+		"/contactos", "/calendario":
 		return true
 	}
 	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/") ||
 		strings.HasPrefix(ruta, "/compartido/album/") || strings.HasPrefix(ruta, "/compartido/carpeta/") ||
-		strings.HasPrefix(ruta, "/archivos/")
+		strings.HasPrefix(ruta, "/archivos/") ||
+		strings.HasPrefix(ruta, "/contactos/") || strings.HasPrefix(ruta, "/calendario/")
 }
 
 func esHTTPS(r *http.Request) bool {

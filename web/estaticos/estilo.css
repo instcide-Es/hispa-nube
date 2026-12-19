@@ -594,3 +594,27 @@ main.publico { max-width: 1100px; }
 .form-buscar input[type="search"] { flex: 1; min-width: 200px; font-size: 1.15rem; padding: 12px; border: 1px solid #9fb3cc; border-radius: 8px; }
 .form-buscar label { display: flex; flex-direction: column; gap: 4px; font-size: .95rem; color: #51607a; }
 .form-buscar input[type="date"], .form-buscar select { font-size: 1.05rem; padding: 10px; border: 1px solid #9fb3cc; border-radius: 8px; }
+
+/* ===== Agenda (contactos y calendario) y contraseñas de aplicación · fase 5b ===== */
+.lista-agenda { list-style: none; padding: 0; margin: 1rem 0; }
+.fila-agenda {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .9rem 1rem; border: 1px solid var(--borde, #d7dde3); border-radius: 12px;
+  margin-bottom: .6rem; background: var(--tarjeta-fondo, #fff);
+}
+.fa-datos { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.fa-nombre { font-size: 1.2rem; font-weight: 600; }
+.fa-sub { color: #5b6672; font-size: 1rem; }
+.fa-acciones { display: flex; gap: .5rem; align-items: center; flex-shrink: 0; }
+.fa-acciones form { margin: 0; }
+@media (max-width: 560px) {
+  .fila-agenda { flex-direction: column; align-items: stretch; }
+  .fa-acciones { justify-content: flex-end; }
+}
+.pasos { font-size: 1.1rem; line-height: 1.6; padding-left: 1.4rem; }
+.pasos li { margin-bottom: .4rem; }
+.pasos code, .app-pass-clave code { background: #eef2f6; padding: .1rem .4rem; border-radius: 6px; word-break: break-all; }
+.app-pass-clave { font-size: 1.5rem; letter-spacing: .06em; text-align: center; margin: .6rem 0; }
+.tabla-admin { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.tabla-admin th, .tabla-admin td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #e3e8ed; font-size: 1rem; }
+.tabla-admin tr.apagado { opacity: .5; }
