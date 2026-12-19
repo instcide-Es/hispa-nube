@@ -1,0 +1,522 @@
+// Hispa Nube — interfaz de la fase 1.
+// Sencillo y sin dependencias. Todo en español. Pensado para ir fluido con miles de fotos
+// (carga por páginas) y para gente mayor (botones grandes, visor claro).
+"use strict";
+
+(function () {
+  const PREFIJO = (document.querySelector('meta[name="prefijo"]') || {}).content || "";
+  const CSRF = (document.querySelector('meta[name="csrf"]') || {}).content || "";
+  const U = (p) => PREFIJO + p;
+
+  // Llamada a la API con el token CSRF en la cabecera.
+  function api(url, opciones) {
+    opciones = opciones || {};
+    opciones.headers = Object.assign({ "X-CSRF-Token": CSRF }, opciones.headers || {});
+    return fetch(url, opciones);
+  }
+
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+  function fechaDiaBonita(dia) {              // dia = "AAAA-MM-DD"
+    const p = dia.split("-");
+    if (p.length !== 3) return dia;
+    return parseInt(p[2], 10) + " de " + MESES[parseInt(p[1], 10) - 1] + " de " + p[0];
+  }
+  function fechaHoraBonita(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.getUTCDate() + " de " + MESES[d.getUTCMonth()] + " de " + d.getUTCFullYear() +
+      ", " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0");
+  }
+
+  const principal = document.querySelector("main");
+  const pagina = principal ? principal.dataset.pagina : "";
+
+  // ---------------------------------------------------------------------------------------
+  // Visor a pantalla completa (compartido por «fotos» y «album»).
+  // ---------------------------------------------------------------------------------------
+  function crearVisor(obtenerItems) {
+    const visor = document.getElementById("visor");
+    if (!visor) return null;
+    const medio = document.getElementById("visor-medio");
+    const fecha = document.getElementById("visor-fecha");
+    const descargar = document.getElementById("visor-descargar");
+    const btnAlbum = document.getElementById("visor-album");
+    let idx = -1;
+    let abiertoHist = false; // hemos metido un estado en el historial (para el botón Atrás)
+
+    function pintar() {
+      const items = obtenerItems();
+      if (idx < 0 || idx >= items.length) return;
+      const it = items[idx];
+      medio.innerHTML = "";
+      if (it.tipo === "video") {
+        const v = document.createElement("video");
+        v.controls = true; v.src = U("/original/" + it.id); v.autoplay = true;
+        medio.appendChild(v);
+      } else {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = U("/miniatura/" + it.id + "?t=grande");
+        // Respaldo: si la miniatura grande fallara, mostrar el original directamente.
+        img.onerror = () => { if (!img.dataset.respaldo) { img.dataset.respaldo = "1"; img.src = U("/original/" + it.id); } };
+        medio.appendChild(img);
+      }
+      fecha.textContent = it.tomada ? fechaHoraBonita(it.tomada) : "";
+      descargar.href = U("/descargar/" + it.id);
+    }
+
+    // Cierre de verdad: oculta el visor y limpia (sin tocar el historial).
+    function cerrarReal() {
+      visor.hidden = true;
+      document.body.style.overflow = "";
+      medio.innerHTML = "";
+      window.removeEventListener("popstate", alAtras);
+      abiertoHist = false;
+    }
+    // El botón ATRÁS del móvil cierra el visor (no sale de la página).
+    function alAtras() { cerrarReal(); }
+
+    // Cierre pedido por el usuario (X, Esc, tocar fuera): si metimos estado, retrocede
+    // (eso dispara popstate -> cerrarReal); si no, cierra directamente.
+    function cerrar() {
+      if (abiertoHist && history.state && history.state.visorHN) history.back();
+      else cerrarReal();
+    }
+
+    function abrir(i) {
+      idx = i;
+      visor.hidden = false;
+      document.body.style.overflow = "hidden";
+      pintar();
+      // Añadir una entrada al historial para que «Atrás» cierre el visor.
+      try { history.pushState({ visorHN: true }, ""); abiertoHist = true; window.addEventListener("popstate", alAtras); } catch (e) {}
+    }
+    function mover(d) {
+      const items = obtenerItems();
+      const n = idx + d;
+      if (n >= 0 && n < items.length) { idx = n; pintar(); }
+    }
+
+    document.getElementById("visor-cerrar").addEventListener("click", cerrar);
+    document.getElementById("visor-ant").addEventListener("click", (e) => { e.stopPropagation(); mover(-1); });
+    document.getElementById("visor-sig").addEventListener("click", (e) => { e.stopPropagation(); mover(1); });
+    // Tocar el fondo (el propio visor o la zona oscura alrededor de la foto) cierra.
+    visor.addEventListener("click", (e) => { if (e.target === visor) cerrar(); });
+    medio.addEventListener("click", (e) => { if (e.target === medio) cerrar(); });
+    document.addEventListener("keydown", (e) => {
+      if (visor.hidden) return;
+      if (e.key === "Escape") cerrar();
+      else if (e.key === "ArrowLeft") mover(-1);
+      else if (e.key === "ArrowRight") mover(1);
+    });
+    if (btnAlbum) btnAlbum.onclick = () => { const it = obtenerItems()[idx]; if (it) elegirAlbum([it.id]); };
+    return { abrir, idActual: () => { const it = obtenerItems()[idx]; return it ? it.id : 0; } };
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Modal para elegir álbum (añadir fotos). Se construye al vuelo.
+  // ---------------------------------------------------------------------------------------
+  async function elegirAlbum(ids) {
+    if (!ids || !ids.length) return;
+    let albumes = [];
+    try {
+      const r = await api(U("/api/albumes"));
+      albumes = (await r.json()).albumes || [];
+    } catch (e) { albumes = []; }
+
+    const fondo = document.createElement("div");
+    fondo.className = "visor"; fondo.style.background = "rgba(8,14,26,.8)";
+    const caja = document.createElement("div");
+    caja.style.cssText = "background:#fff;color:#15223b;max-width:420px;margin:auto;border-radius:14px;padding:22px;width:90%;align-self:center";
+    caja.innerHTML = "<h2 style='margin-top:0'>Añadir a un álbum</h2>";
+    const lista = document.createElement("div");
+    lista.style.cssText = "display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto";
+
+    function cerrar() { fondo.remove(); document.body.style.overflow = ""; }
+
+    albumes.forEach((a) => {
+      const b = document.createElement("button");
+      b.className = "boton-sec"; b.textContent = a.nombre + " (" + a.num_fotos + ")";
+      b.style.textAlign = "left";
+      b.onclick = async () => {
+        await api(U("/api/albumes/" + a.id + "/fotos"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fotos: ids }),
+        });
+        cerrar();
+        avisar(ids.length + (ids.length === 1 ? " foto añadida" : " fotos añadidas") + " a «" + a.nombre + "»");
+      };
+      lista.appendChild(b);
+    });
+
+    const nuevo = document.createElement("button");
+    nuevo.className = "boton-grande"; nuevo.textContent = "➕ Crear álbum nuevo";
+    nuevo.style.marginTop = "10px";
+    nuevo.onclick = async () => {
+      const nombre = prompt("Nombre del álbum nuevo:");
+      if (!nombre) return;
+      const r = await api(U("/api/albumes"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: nombre }),
+      });
+      const d = await r.json();
+      if (d.id) {
+        await api(U("/api/albumes/" + d.id + "/fotos"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fotos: ids }),
+        });
+        cerrar();
+        avisar("Álbum «" + nombre + "» creado con " + ids.length + (ids.length === 1 ? " foto" : " fotos"));
+      } else {
+        alert(d.error || "No se pudo crear el álbum");
+      }
+    };
+
+    const cancelar = document.createElement("button");
+    cancelar.className = "boton-sec"; cancelar.textContent = "Cancelar"; cancelar.style.marginTop = "6px";
+    cancelar.onclick = cerrar;
+
+    if (!albumes.length) {
+      const p = document.createElement("p"); p.style.color = "#5b6b85";
+      p.textContent = "Todavía no tienes álbumes.";
+      caja.appendChild(p);
+    }
+    caja.appendChild(lista); caja.appendChild(nuevo); caja.appendChild(cancelar);
+    fondo.appendChild(caja);
+    fondo.addEventListener("click", (e) => { if (e.target === fondo) cerrar(); });
+    document.body.appendChild(fondo);
+    document.body.style.overflow = "hidden";
+  }
+
+  function avisar(texto) {
+    const t = document.createElement("div");
+    t.textContent = texto;
+    t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0d47a1;color:#fff;padding:12px 18px;border-radius:12px;z-index:60;box-shadow:0 4px 14px rgba(0,0,0,.3);font-weight:600;max-width:90%";
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Construcción de una celda de la cuadrícula.
+  // ---------------------------------------------------------------------------------------
+  function celda(it, alAbrir, alSeleccionar, estaSeleccionada) {
+    const c = document.createElement("div");
+    c.className = "celda";
+    c.dataset.id = it.id;
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.src = U("/miniatura/" + it.id + "?t=rejilla");
+    img.alt = "";
+    c.appendChild(img);
+    if (it.tipo === "video") {
+      const m = document.createElement("span");
+      m.className = "marca-video";
+      m.textContent = "▶" + (it.duracion ? " " + segundos(it.duracion) : "");
+      c.appendChild(m);
+    }
+    if (estaSeleccionada && estaSeleccionada()) c.classList.add("sel");
+    c.onclick = () => {
+      if (modoSeleccion()) { alSeleccionar(it, c); }
+      else { alAbrir(it); }
+    };
+    return c;
+  }
+
+  function segundos(s) {
+    const m = Math.floor(s / 60), r = s % 60;
+    return m + ":" + String(r).padStart(2, "0");
+  }
+
+  // Estado de selección compartido.
+  let _modoSel = false;
+  const seleccion = new Set();
+  function modoSeleccion() { return _modoSel; }
+
+  // =======================================================================================
+  // PÁGINA: línea de tiempo (fotos)
+  // =======================================================================================
+  function iniciarTimeline() {
+    const linea = document.getElementById("linea");
+    const centinela = document.getElementById("centinela");
+    const cargandoEl = document.getElementById("cargando");
+    const items = [];               // todas las fotos cargadas, en orden
+    const grupos = {};              // dia -> elemento .rejilla
+    let cursor = "";
+    let hayMas = true;
+    let cargando = false;
+
+    const visor = crearVisor(() => items);
+
+    function anadirItems(nuevos) {
+      nuevos.forEach((it) => {
+        items.push(it);
+        let rej = grupos[it.dia];
+        if (!rej) {
+          const grupo = document.createElement("section");
+          grupo.className = "dia-grupo";
+          const h = document.createElement("h2");
+          h.className = "dia-cabecera";
+          h.textContent = fechaDiaBonita(it.dia);
+          rej = document.createElement("div");
+          rej.className = "rejilla";
+          grupo.appendChild(h); grupo.appendChild(rej);
+          linea.appendChild(grupo);
+          grupos[it.dia] = rej;
+        }
+        rej.appendChild(celda(it,
+          (x) => visor.abrir(items.indexOf(x)),
+          (x, c) => alternarSeleccion(x, c),
+          () => seleccion.has(it.id)));
+      });
+    }
+
+    async function cargar() {
+      if (cargando || !hayMas) return;
+      cargando = true;
+      cargandoEl.hidden = false;
+      try {
+        const r = await api(U("/api/fotos?cursor=" + encodeURIComponent(cursor) + "&limite=120"));
+        const d = await r.json();
+        anadirItems(d.fotos || []);
+        cursor = d.cursor || "";
+        hayMas = !!d.hay_mas;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        cargando = false;
+        cargandoEl.hidden = true;
+      }
+    }
+
+    // Scroll infinito.
+    if ("IntersectionObserver" in window) {
+      const obs = new IntersectionObserver((e) => { if (e[0].isIntersecting) cargar(); }, { rootMargin: "600px" });
+      obs.observe(centinela);
+    }
+    cargar();
+
+    // --- Selección y añadir a álbum ---
+    const barraSel = document.getElementById("barra-seleccion");
+    const textoSel = document.getElementById("texto-seleccion");
+    const btnSel = document.getElementById("btn-seleccionar");
+
+    function refrescarBarra() {
+      textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas");
+      barraSel.hidden = seleccion.size === 0 && !_modoSel ? true : false;
+    }
+    window._alternar = null;
+    function alternarSeleccion(it, c) {
+      if (seleccion.has(it.id)) { seleccion.delete(it.id); c.classList.remove("sel"); }
+      else { seleccion.add(it.id); c.classList.add("sel"); }
+      refrescarBarra();
+    }
+
+    if (btnSel) btnSel.onclick = () => {
+      _modoSel = !_modoSel;
+      btnSel.textContent = _modoSel ? "Terminar" : "Seleccionar";
+      barraSel.hidden = !_modoSel;
+      if (!_modoSel) limpiarSeleccion();
+      refrescarBarra();
+    };
+    const btnCancelar = document.getElementById("btn-cancelar-seleccion");
+    if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; btnSel.textContent = "Seleccionar"; limpiarSeleccion(); barraSel.hidden = true; };
+    const btnAnadir = document.getElementById("btn-anadir-album");
+    if (btnAnadir) btnAnadir.onclick = () => {
+      if (!seleccion.size) { alert("Primero toca las fotos que quieras."); return; }
+      elegirAlbum([...seleccion]);
+    };
+
+    function limpiarSeleccion() {
+      seleccion.clear();
+      linea.querySelectorAll(".celda.sel").forEach((c) => c.classList.remove("sel"));
+      refrescarBarra();
+    }
+  }
+
+  // =======================================================================================
+  // PÁGINA: álbum (ver fotos de un álbum, quitar, borrar álbum)
+  // =======================================================================================
+  async function iniciarAlbum() {
+    const albumID = principal.dataset.album;
+    const linea = document.getElementById("linea");
+    const vacio = document.getElementById("album-vacio");
+    const recuento = document.getElementById("recuento-album");
+    const items = [];
+    const visor = crearVisor(() => items);
+
+    try {
+      const r = await api(U("/api/albumes/" + albumID + "/fotos"));
+      const d = await r.json();
+      (d.fotos || []).forEach((it) => items.push(it));
+    } catch (e) { console.error(e); }
+
+    recuento.textContent = items.length + (items.length === 1 ? " foto" : " fotos");
+    if (!items.length) { vacio.hidden = false; }
+    items.forEach((it) => {
+      linea.appendChild(celda(it,
+        (x) => visor.abrir(items.indexOf(x)),
+        (x, c) => { if (seleccion.has(x.id)) { seleccion.delete(x.id); c.classList.remove("sel"); } else { seleccion.add(x.id); c.classList.add("sel"); } actualizar(); },
+        () => seleccion.has(it.id)));
+    });
+
+    const barraSel = document.getElementById("barra-seleccion");
+    const textoSel = document.getElementById("texto-seleccion");
+    const btnSel = document.getElementById("btn-seleccionar");
+    function actualizar() { textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas"); }
+    if (btnSel) btnSel.onclick = () => { _modoSel = !_modoSel; btnSel.textContent = _modoSel ? "Terminar" : "Seleccionar para quitar"; barraSel.hidden = !_modoSel; };
+    const btnCancelar = document.getElementById("btn-cancelar-seleccion");
+    if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; btnSel.textContent = "Seleccionar para quitar"; barraSel.hidden = true; seleccion.clear(); linea.querySelectorAll(".sel").forEach(c => c.classList.remove("sel")); };
+    const btnQuitar = document.getElementById("btn-quitar-album");
+    if (btnQuitar) btnQuitar.onclick = async () => {
+      if (!seleccion.size) { alert("Primero toca las fotos que quieras quitar."); return; }
+      await api(U("/api/albumes/" + albumID + "/quitar"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fotos: [...seleccion] }),
+      });
+      location.reload();
+    };
+    const btnBorrar = document.getElementById("btn-borrar-album");
+    if (btnBorrar) btnBorrar.onclick = async () => {
+      if (!confirm("¿Borrar este álbum? Las fotos NO se borran, solo el álbum.")) return;
+      await api(U("/api/albumes/" + albumID + "/borrar"), { method: "POST" });
+      location.href = U("/albumes");
+    };
+  }
+
+  // =======================================================================================
+  // PÁGINA: lista de álbumes
+  // =======================================================================================
+  async function iniciarAlbumes() {
+    const rej = document.getElementById("rejilla-albumes");
+    const sin = document.getElementById("sin-albumes");
+    const btnNuevo = document.getElementById("btn-nuevo-album");
+
+    async function cargar() {
+      rej.innerHTML = "";
+      let albumes = [];
+      try { albumes = (await (await api(U("/api/albumes"))).json()).albumes || []; } catch (e) {}
+      sin.hidden = albumes.length > 0;
+      albumes.forEach((a) => {
+        const carta = document.createElement("a");
+        carta.className = "carta-album";
+        carta.href = U("/album/" + a.id);
+        const portada = document.createElement("div");
+        portada.className = "portada";
+        if (a.portada_id) {
+          const img = document.createElement("img");
+          img.loading = "lazy"; img.src = U("/miniatura/" + a.portada_id + "?t=rejilla");
+          portada.appendChild(img);
+        }
+        const pie = document.createElement("div");
+        pie.className = "pie-album";
+        pie.innerHTML = "<b></b><span></span>";
+        pie.querySelector("b").textContent = a.nombre;
+        pie.querySelector("span").textContent = a.num_fotos + (a.num_fotos === 1 ? " foto" : " fotos");
+        carta.appendChild(portada); carta.appendChild(pie);
+        rej.appendChild(carta);
+      });
+    }
+    if (btnNuevo) btnNuevo.onclick = async () => {
+      const nombre = prompt("Nombre del álbum nuevo:");
+      if (!nombre) return;
+      const r = await api(U("/api/albumes"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: nombre }),
+      });
+      const d = await r.json();
+      if (d.error) { alert(d.error); return; }
+      cargar();
+    };
+    cargar();
+  }
+
+  // =======================================================================================
+  // PÁGINA: subir
+  // =======================================================================================
+  function iniciarSubir() {
+    const zona = document.getElementById("zona");
+    const entrada = document.getElementById("entrada-ficheros");
+    const btn = document.getElementById("btn-elegir");
+    const lista = document.getElementById("lista-subida");
+    const resumen = document.getElementById("resumen");
+    const resumenTexto = document.getElementById("resumen-texto");
+    const verFotos = document.getElementById("ver-fotos");
+
+    let totalOk = 0, totalDup = 0, totalErr = 0, enCurso = 0, encolados = 0;
+
+    btn.onclick = () => entrada.click();
+    entrada.onchange = () => { encolar(entrada.files); entrada.value = ""; };
+
+    ["dragenter", "dragover"].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add("encima"); }));
+    ["dragleave", "drop"].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove("encima"); }));
+    zona.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files) encolar(e.dataTransfer.files); });
+
+    const cola = [];
+    const MAX_PARALELO = 2;
+
+    function encolar(ficheros) {
+      resumen.hidden = false;
+      for (const f of ficheros) {
+        encolados++;
+        const li = document.createElement("li");
+        const nombre = document.createElement("span"); nombre.className = "nombre"; nombre.textContent = f.name;
+        const prog = document.createElement("span"); prog.className = "barra-prog"; prog.innerHTML = "<i></i>";
+        const estado = document.createElement("span"); estado.className = "estado"; estado.textContent = "en cola";
+        li.appendChild(nombre); li.appendChild(prog); li.appendChild(estado);
+        lista.appendChild(li);
+        cola.push({ f, li, prog: prog.firstChild, estado });
+      }
+      actualizarResumen();
+      bombear();
+    }
+
+    function bombear() {
+      while (enCurso < MAX_PARALELO && cola.length) {
+        const t = cola.shift();
+        subirUno(t);
+      }
+    }
+
+    function subirUno(t) {
+      enCurso++;
+      t.estado.textContent = "subiendo";
+      const fd = new FormData();
+      fd.append("lastmod", String(t.f.lastModified || 0));
+      fd.append("fichero", t.f, t.f.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", U("/api/subir"));
+      xhr.setRequestHeader("X-CSRF-Token", CSRF);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) t.prog.style.width = Math.round(e.loaded / e.total * 100) + "%"; };
+      xhr.onload = () => {
+        enCurso--;
+        let r = null;
+        try { r = JSON.parse(xhr.responseText); } catch (e) {}
+        const res = r && r.resultados && r.resultados[0];
+        if (xhr.status === 200 && res && res.estado === "guardada") { t.prog.style.width = "100%"; t.estado.textContent = "✔ guardada"; t.estado.className = "estado estado-ok"; totalOk++; }
+        else if (res && res.estado === "duplicada") { t.prog.style.width = "100%"; t.estado.textContent = "ya la tenías"; t.estado.className = "estado estado-dup"; totalDup++; }
+        else { t.estado.textContent = "✕ " + ((res && res.error) || "error"); t.estado.className = "estado estado-err"; totalErr++; }
+        actualizarResumen();
+        bombear();
+      };
+      xhr.onerror = () => { enCurso--; t.estado.textContent = "✕ error de red"; t.estado.className = "estado estado-err"; totalErr++; actualizarResumen(); bombear(); };
+      xhr.send(fd);
+    }
+
+    function actualizarResumen() {
+      const hechos = totalOk + totalDup + totalErr;
+      let txt = "Subidas " + totalOk + " · ya tenías " + totalDup;
+      if (totalErr) txt += " · errores " + totalErr;
+      txt += "  (" + hechos + " de " + encolados + ")";
+      resumenTexto.textContent = txt;
+      verFotos.hidden = !(hechos === encolados && totalOk > 0);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  if (pagina === "fotos") iniciarTimeline();
+  else if (pagina === "album") iniciarAlbum();
+  else if (pagina === "albumes") iniciarAlbumes();
+  else if (pagina === "subir") iniciarSubir();
+})();

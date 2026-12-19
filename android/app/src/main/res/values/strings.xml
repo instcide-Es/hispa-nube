@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_nombre">Hispa Nube</string>
+    <string name="ajustes_titulo">Ajustes</string>
+    <string name="nube_titulo">Ver en la nube</string>
+
+    <string name="canal_copia_nombre">Copia de fotos</string>
+    <string name="canal_copia_desc">Aviso mientras se copian las fotos a la nube</string>
+
+    <string name="estado_todo_guardado">Todo guardado</string>
+    <string name="estado_copiando">Copiando fotos…</string>
+    <string name="estado_pausa">Copia en pausa</string>
+    <string name="estado_sin_sesion">Falta entrar en tu nube</string>
+    <string name="estado_sin_permiso">Falta dar permiso para ver las fotos</string>
+
+    <string name="bateria_aviso">IMPORTANTE para que la copia no se pare</string>
+    <string name="bateria_texto">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, pulsa el botón de abajo y elige «Permitir».</string>
+    <string name="bateria_boton">Dejar que la copia funcione siempre</string>
+    <string name="bateria_ok">La copia puede funcionar siempre (batería permitida).</string>
+</resources>

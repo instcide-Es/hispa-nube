@@ -1,0 +1,405 @@
+// Hispa Nube — la nube propia de la familia Hispa (software libre).
+// Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.
+
+// Paquete servidor: el servidor HTTP de Hispa Nube (rutas, páginas, API, middleware).
+package servidor
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"hispanube/internal/cola"
+	"hispanube/internal/config"
+	"hispanube/internal/fotos"
+	"hispanube/internal/ratelimit"
+	"hispanube/internal/sesiones"
+	"hispanube/internal/usuarios"
+	"hispanube/web"
+)
+
+// Version del servidor. Fase 2 (API para la app Android con copia automática).
+const Version = "0.3.0"
+
+const (
+	cookieSesion = "nube_sesion"
+	cookieCSRF   = "nube_csrf"
+)
+
+type claveCtx string
+
+const (
+	ctxUsuario claveCtx = "usuario"
+	ctxCSRF    claveCtx = "csrf"
+)
+
+// Servidor agrupa las dependencias de la aplicación web.
+type Servidor struct {
+	cfg         config.Config
+	bd          *sql.DB
+	registro    *slog.Logger
+	plantillas  *template.Template
+	inicio      time.Time
+	cola        *cola.Cola
+	ingesta     fotos.Ingesta
+	frenoIP     *ratelimit.Freno
+	frenoCuenta *ratelimit.Freno
+	frenoAdmin  *ratelimit.Freno
+}
+
+// Nuevo construye el servidor con sus plantillas, la cola de miniaturas y los frenos.
+func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
+	plantillas := template.Must(template.ParseFS(web.Plantillas, "plantillas/*.html"))
+	return &Servidor{
+		cfg:        cfg,
+		bd:         bd,
+		registro:   registro,
+		plantillas: plantillas,
+		inicio:     time.Now(),
+		cola:       cola.Nueva(bd, cfg.RutaMiniaturas, cfg.TrabajadoresMiniaturas, registro),
+		ingesta:    fotos.Ingesta{BD: bd, RutaOriginales: cfg.RutaOriginales},
+		// Freno de fuerza bruta: 8 fallos en 15 min ⇒ 15 min de bloqueo. Fail-open.
+		frenoIP:     ratelimit.Nuevo(12, 15*time.Minute, 15*time.Minute),
+		frenoCuenta: ratelimit.Nuevo(8, 15*time.Minute, 15*time.Minute),
+		// Freno suave de las acciones del panel (ya autenticadas como admin): evita abusos.
+		frenoAdmin: ratelimit.Nuevo(60, 5*time.Minute, 5*time.Minute),
+	}
+}
+
+// ArrancarTareas pone en marcha la cola de miniaturas y la limpieza periódica.
+func (s *Servidor) ArrancarTareas(ctx context.Context) {
+	s.cola.Arrancar(ctx)
+	go s.mantenimiento(ctx)
+}
+
+func (s *Servidor) mantenimiento(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			_ = sesiones.LimpiarCaducadas(ctx, s.bd)
+			s.frenoIP.Limpiar()
+			s.frenoCuenta.Limpiar()
+		}
+	}
+}
+
+// Manejador devuelve el enrutador con todas las rutas y los middleware comunes.
+func (s *Servidor) Manejador() http.Handler {
+	mux := http.NewServeMux()
+
+	// Públicas (dentro de la LAN; nginx ya cierra la puerta a internet en la fase 1).
+	mux.HandleFunc("GET /salud", s.saludHandler)
+	mux.HandleFunc("GET /{$}", s.raizHandler)
+	mux.HandleFunc("GET /acceder", s.accederFormHandler)
+	mux.HandleFunc("POST /acceder", s.accederHacerHandler)
+
+	sub, _ := fs.Sub(web.Estaticos, "estaticos")
+	mux.Handle("GET /estaticos/", http.StripPrefix("/estaticos/", http.FileServer(http.FS(sub))))
+
+	// Protegidas (requieren sesión).
+	mux.Handle("POST /salir", s.conAuth(s.salirHandler))
+	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
+	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
+	mux.Handle("GET /subir", s.conAuth(s.subirPaginaHandler))
+	mux.Handle("POST /api/subir", s.conAuth(s.apiSubirHandler))
+	mux.Handle("GET /miniatura/{id}", s.conAuth(s.miniaturaHandler))
+	mux.Handle("GET /original/{id}", s.conAuth(s.originalHandler))
+	mux.Handle("GET /descargar/{id}", s.conAuth(s.descargarHandler))
+	mux.Handle("GET /foto/{id}", s.conAuth(s.fotoPaginaHandler))
+
+	mux.Handle("GET /albumes", s.conAuth(s.albumesPaginaHandler))
+	mux.Handle("GET /api/albumes", s.conAuth(s.apiListarAlbumesHandler))
+	mux.Handle("POST /api/albumes", s.conAuth(s.apiCrearAlbumHandler))
+	mux.Handle("GET /album/{id}", s.conAuth(s.albumPaginaHandler))
+	mux.Handle("GET /api/albumes/{id}/fotos", s.conAuth(s.apiFotosDeAlbumHandler))
+	mux.Handle("POST /api/albumes/{id}/fotos", s.conAuth(s.apiAnadirAlbumHandler))
+	mux.Handle("POST /api/albumes/{id}/quitar", s.conAuth(s.apiQuitarAlbumHandler))
+	mux.Handle("POST /api/albumes/{id}/borrar", s.conAuth(s.apiBorrarAlbumHandler))
+
+	// --- API de la app Android (fase 2): copia automática -----------------------------------
+	// Se autentica con token «Bearer» (no cookies), por eso se salta el CSRF (ver conCSRF).
+	// Cada token es revocable y se guarda en la base solo como hash (nunca en claro).
+	mux.HandleFunc("POST /api/v1/acceder", s.apiAccederAppHandler) // login de la app → token
+	mux.Handle("GET /api/v1/yo", s.conAPIAuth(s.apiYoHandler))
+	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler)) // revoca el token
+	mux.Handle("GET /api/v1/resumen", s.conAPIAuth(s.apiResumenHandler)) // totales de la nube
+	mux.Handle("POST /api/v1/tiene", s.conAPIAuth(s.apiTieneHandler))    // ¿tienes estos hashes?
+	mux.Handle("POST /api/v1/subida/iniciar", s.conAPIAuth(s.apiSubidaIniciarHandler))
+	mux.Handle("GET /api/v1/subida/{id}", s.conAPIAuth(s.apiSubidaEstadoHandler))
+	mux.Handle("PUT /api/v1/subida/{id}", s.conAPIAuth(s.apiSubidaTrozoHandler))
+	mux.Handle("POST /api/v1/subida/{id}/completar", s.conAPIAuth(s.apiSubidaCompletarHandler))
+
+	// --- Panel de administración (SOLO administrador) ---------------------------------------
+	// La condición de administrador se comprueba en el servidor en conAdmin (no basta con
+	// ocultar el menú); un usuario normal recibe 403 si llama a estas rutas a mano. Todo con
+	// CSRF (conCSRF) y un freno por IP en las acciones que cambian estado.
+	mux.Handle("GET /admin", s.conAdmin(s.adminPaginaHandler))
+	mux.Handle("POST /admin/usuarios/crear", s.conAdmin(s.adminCrearUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/admin", s.conAdmin(s.adminAdminUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/habilitar", s.conAdmin(s.adminHabilitarUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/reset", s.conAdmin(s.adminResetUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/cuota", s.conAdmin(s.adminCuotaUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/eliminar", s.conAdmin(s.adminEliminarUsuarioHandler))
+	mux.Handle("POST /admin/grupos/crear", s.conAdmin(s.adminCrearGrupoHandler))
+	mux.Handle("POST /admin/grupos/{id}/renombrar", s.conAdmin(s.adminRenombrarGrupoHandler))
+	mux.Handle("POST /admin/grupos/{id}/borrar", s.conAdmin(s.adminBorrarGrupoHandler))
+	mux.Handle("POST /admin/grupos/{id}/anadir", s.conAdmin(s.adminAnadirAGrupoHandler))
+	mux.Handle("POST /admin/grupos/{id}/quitar", s.conAdmin(s.adminQuitarDeGrupoHandler))
+
+	return s.conRegistro(s.conCSRF(mux))
+}
+
+// --- Middleware ------------------------------------------------------------------------------
+
+// conCSRF garantiza una cookie CSRF y, en los métodos que cambian estado, exige que el formulario
+// (o la cabecera X-CSRF-Token) traiga el mismo valor (patrón «doble envío»). Funciona antes y
+// después de entrar, sin necesidad de guardar nada en la base.
+func (s *Servidor) conCSRF(siguiente http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// La API de la app (/api/v1/) se autentica con un token «Bearer», no con cookies:
+		// el CSRF (que protege a las peticiones autenticadas por cookie de sesión) no le
+		// aplica, así que se salta esta comprobación para esas rutas.
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			siguiente.ServeHTTP(w, r)
+			return
+		}
+		token := ""
+		if c, err := r.Cookie(cookieCSRF); err == nil && len(c.Value) >= 32 {
+			token = c.Value
+		}
+		if token == "" {
+			token = aleatorio(32)
+			http.SetCookie(w, s.cookie(r, cookieCSRF, token, int(sesiones.Duracion.Seconds())))
+		}
+
+		if esMetodoInseguro(r.Method) {
+			enviado := r.Header.Get("X-CSRF-Token")
+			ct := r.Header.Get("Content-Type")
+			if enviado == "" && strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
+				_ = r.ParseForm()
+				enviado = r.PostForm.Get("_csrf")
+			}
+			if subtle.ConstantTimeCompare([]byte(enviado), []byte(token)) != 1 {
+				http.Error(w, "petición no válida (falta la comprobación de seguridad). Recarga la página.", http.StatusForbidden)
+				return
+			}
+		}
+
+		ctx := context.WithValue(r.Context(), ctxCSRF, token)
+		siguiente.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// conAuth exige sesión válida. Sin ella, redirige al acceso (páginas) o responde 401 (API/recursos).
+func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := s.usuarioDeSesion(r)
+		if u == nil {
+			if esPagina(r.URL.Path) {
+				http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
+				return
+			}
+			escribirJSON(w, http.StatusUnauthorized, map[string]string{"error": "no has iniciado sesión"})
+			return
+		}
+		ctx := context.WithValue(r.Context(), ctxUsuario, u)
+		h(w, r.WithContext(ctx))
+	})
+}
+
+// conRegistro anota cada petición (sin tokens ni contraseñas).
+func (s *Servidor) conRegistro(siguiente http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inicio := time.Now()
+		capt := &capturaEstado{ResponseWriter: w, estado: http.StatusOK}
+		siguiente.ServeHTTP(capt, r)
+		s.registro.Info("peticion",
+			"metodo", r.Method, "ruta", r.URL.Path,
+			"estado", capt.estado, "ms", time.Since(inicio).Milliseconds(),
+			"ip", ipCliente(r))
+	})
+}
+
+// --- Helpers ---------------------------------------------------------------------------------
+
+// prefijo es la subruta por la que nos sirve nginx (p. ej. «/nube»), o «» si se accede directo.
+func (s *Servidor) prefijo(r *http.Request) string {
+	p := strings.TrimRight(r.Header.Get("X-Forwarded-Prefix"), "/")
+	return p
+}
+
+// cookie construye una cookie segura coherente con la subruta y el esquema (https tras nginx).
+func (s *Servidor) cookie(r *http.Request, nombre, valor string, maxEdad int) *http.Cookie {
+	ruta := s.prefijo(r) + "/"
+	return &http.Cookie{
+		Name:     nombre,
+		Value:    valor,
+		Path:     ruta,
+		HttpOnly: true,
+		Secure:   esHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   maxEdad,
+	}
+}
+
+func (s *Servidor) usuarioDeSesion(r *http.Request) *usuarios.Usuario {
+	c, err := r.Cookie(cookieSesion)
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	ctx := r.Context()
+	ses, err := sesiones.Obtener(ctx, s.bd, c.Value)
+	if err != nil || ses == nil {
+		return nil
+	}
+	u, err := usuarios.ObtenerPorID(ctx, s.bd, ses.UsuarioID)
+	if err != nil {
+		return nil
+	}
+	return u
+}
+
+func usuarioActual(r *http.Request) *usuarios.Usuario {
+	u, _ := r.Context().Value(ctxUsuario).(*usuarios.Usuario)
+	return u
+}
+
+func csrfActual(r *http.Request) string {
+	t, _ := r.Context().Value(ctxCSRF).(string)
+	return t
+}
+
+// datosBase devuelve los datos comunes a todas las páginas (prefijo, usuario, CSRF).
+func (s *Servidor) datosBase(r *http.Request) map[string]any {
+	d := map[string]any{
+		"Version": Version,
+		"Prefijo": s.prefijo(r),
+		"CSRF":    csrfActual(r),
+	}
+	if u := usuarioActual(r); u != nil {
+		d["Usuario"] = u.Nombre
+		d["EsAdmin"] = u.EsAdmin
+	}
+	return d
+}
+
+func (s *Servidor) render(w http.ResponseWriter, r *http.Request, plantilla string, datos map[string]any) {
+	base := s.datosBase(r)
+	for k, v := range datos {
+		base[k] = v
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.plantillas.ExecuteTemplate(w, plantilla, base); err != nil {
+		s.registro.Error("al pintar plantilla", "plantilla", plantilla, "error", err)
+		http.Error(w, "error interno", http.StatusInternalServerError)
+	}
+}
+
+// raizHandler manda al usuario a sus fotos o a la pantalla de acceso.
+func (s *Servidor) raizHandler(w http.ResponseWriter, r *http.Request) {
+	destino := "/acceder"
+	if s.usuarioDeSesion(r) != nil {
+		destino = "/fotos"
+	}
+	http.Redirect(w, r, s.prefijo(r)+destino, http.StatusSeeOther)
+}
+
+// saludHandler indica versión y estado. 200 si la base responde, 503 si no.
+func (s *Servidor) saludHandler(w http.ResponseWriter, r *http.Request) {
+	ctx, cancelar := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancelar()
+	estadoBD := "ok"
+	codigo := http.StatusOK
+	if err := s.bd.PingContext(ctx); err != nil {
+		estadoBD = "error"
+		codigo = http.StatusServiceUnavailable
+	}
+	escribirJSON(w, codigo, map[string]any{
+		"aplicacion":            "Hispa Nube",
+		"version":               Version,
+		"estado":                map[bool]string{true: "ok", false: "degradado"}[codigo == http.StatusOK],
+		"base_datos":            estadoBD,
+		"miniaturas_pendientes": s.cola.Pendientes(ctx),
+		"en_marcha_desde":       s.inicio.UTC().Format(time.RFC3339),
+		"hora":                  time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// --- Utilidades pequeñas ---------------------------------------------------------------------
+
+func escribirJSON(w http.ResponseWriter, codigo int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(codigo)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
+func aleatorio(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func esMetodoInseguro(m string) bool {
+	switch m {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+func esPagina(ruta string) bool {
+	if ruta == "/fotos" || ruta == "/subir" || ruta == "/albumes" || ruta == "/admin" {
+		return true
+	}
+	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/")
+}
+
+func esHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func ipCliente(r *http.Request) string {
+	if v := r.Header.Get("X-Real-IP"); v != "" {
+		return v
+	}
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		if i := strings.IndexByte(v, ','); i >= 0 {
+			return strings.TrimSpace(v[:i])
+		}
+		return strings.TrimSpace(v)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+type capturaEstado struct {
+	http.ResponseWriter
+	estado int
+}
+
+func (c *capturaEstado) WriteHeader(codigo int) {
+	c.estado = codigo
+	c.ResponseWriter.WriteHeader(codigo)
+}

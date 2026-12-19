@@ -1,0 +1,18 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="foto">
+  <div class="titulo-pagina">
+    <a href="{{.Prefijo}}/fotos" class="volver">‹ Fotos</a>
+    <h1>{{.Nombre}}</h1>
+    {{if .Tomada}}<p class="sub">{{.Tomada}}</p>{{end}}
+  </div>
+  <div class="foto-sola">
+    {{if eq .Tipo "video"}}
+      <video controls src="{{.Prefijo}}/original/{{.ID}}"></video>
+    {{else}}
+      <img src="{{.Prefijo}}/miniatura/{{.ID}}?t=grande" alt="{{.Nombre}}">
+    {{end}}
+  </div>
+  <p><a class="boton-grande" href="{{.Prefijo}}/descargar/{{.ID}}">⬇️ Descargar original</a></p>
+</main>
+{{template "pie" .}}

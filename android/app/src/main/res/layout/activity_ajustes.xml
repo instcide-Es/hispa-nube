@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#F5F7FA">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Ajustes" android:textSize="26sp" android:textStyle="bold"
+            android:textColor="#1D3557" android:paddingBottom="8dp" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Dirección de tu nube" android:textSize="18sp" android:paddingTop="8dp" />
+        <EditText android:id="@+id/url"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="https://tu-servidor/nube" android:textSize="18sp"
+            android:inputType="textUri" android:autofillHints="" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#D9E2EC" android:layout_marginVertical="16dp" />
+
+        <TextView android:id="@+id/sesion"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="No has entrado todavía." android:textSize="18sp" android:textStyle="bold" />
+        <EditText android:id="@+id/usuario"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="Usuario" android:textSize="18sp" android:inputType="text" android:autofillHints="username" />
+        <EditText android:id="@+id/clave"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="Contraseña" android:textSize="18sp"
+            android:inputType="textPassword" android:autofillHints="password" />
+        <Button android:id="@+id/boton_entrar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Entrar" android:textSize="18sp" />
+        <Button android:id="@+id/boton_salir"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Cerrar sesión" android:textSize="18sp" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#D9E2EC" android:layout_marginVertical="16dp" />
+
+        <CheckBox android:id="@+id/solo_wifi"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Copiar solo con Wi-Fi (no gastar datos)" android:textSize="18sp" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Carpetas que se copian" android:textSize="18sp" android:textStyle="bold"
+            android:paddingTop="16dp" />
+        <LinearLayout android:id="@+id/carpetas"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingTop="4dp" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#D9E2EC" android:layout_marginVertical="16dp" />
+
+        <Button android:id="@+id/boton_bateria2"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Permitir que la copia funcione siempre (batería)" android:textSize="17sp" />
+
+        <Button android:id="@+id/boton_guardar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Guardar ajustes" android:textSize="20sp"
+            android:layout_marginTop="20dp" android:padding="14dp" />
+    </LinearLayout>
+</ScrollView>

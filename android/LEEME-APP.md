@@ -1,0 +1,50 @@
+# Hispa Nube — app Android (copia automática de fotos)
+
+App en **Kotlin** que copia automáticamente al servidor de Hispa Nube las fotos y vídeos nuevos
+del carrete, en segundo plano y de forma fiable. Parte de la familia **Hispa** (software libre,
+GPL-2.0 o posterior).
+
+## Qué hace
+
+- **Entrar** en tu nube con usuario y contraseña; el token se guarda **cifrado** en el móvil
+  (almacén de claves de Android).
+- **Copia automática** en segundo plano con WorkManager + servicio en primer plano y aviso
+  persistente; pide la **exención del ahorro de batería** para que Android no la duerma.
+- **Subida reanudable** por trozos con **dedupe por sha256**: no vuelve a subir lo que la nube ya
+  tiene (ni aunque se reinstale la app) y, si se corta la red, continúa donde iba.
+- **Pantalla de estado** clara: copiadas / pendientes. La app **solo copia**; para **ver** las
+  fotos abre la web (no mezcla «el teléfono» con «la nube»).
+- Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
+
+## Compilar
+
+Con el Android SDK (plataforma 36, build-tools) y JDK 17:
+
+```sh
+cd android
+./gradlew :app:assembleDebug
+# APK de depuración en app/build/outputs/apk/debug/app-debug.apk
+```
+
+El `local.properties` (con `sdk.dir`) y las carpetas `build/` y `.gradle/` **no** se versionan.
+
+## Instalar el APK de depuración (para probar)
+
+1. Pasa `app-debug.apk` al móvil (cable, WhatsApp a ti mismo, descarga…).
+2. Ábrelo; Android pedirá permitir «instalar apps de esta fuente»: acéptalo.
+3. Abre **Hispa Nube**.
+
+## Activar la copia automática (paso a paso)
+
+1. **Ajustes** → escribe la **dirección de tu nube** (te la da el administrador) y pulsa
+   **Entrar** con tu usuario y contraseña. Elige las **carpetas** a copiar (la Cámara viene
+   marcada) y, si quieres, **solo Wi-Fi**. Pulsa **Guardar**.
+2. En la pantalla principal pulsa **Activar la copia automática** y concede el permiso para ver
+   las fotos (y los avisos).
+3. **MUY IMPORTANTE**: pulsa **«Dejar que la copia funcione siempre»** y elige **Permitir**. Sin
+   esto, Android duerme la app y la copia se para (es lo que fallaba en otras nubes).
+4. Listo: verás «Copiadas X, Pendientes Y». Para ver las fotos, **«Ver mis fotos en la nube»**.
+
+## Licencia
+
+Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.

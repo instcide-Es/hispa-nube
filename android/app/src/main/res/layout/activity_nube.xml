@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#F5F7FA">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp" android:gravity="center_horizontal">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Tus fotos en la nube" android:textSize="26sp" android:textStyle="bold"
+            android:textColor="#1D3557" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Las fotos se ven en la web, en el navegador. Esta app solo las copia; aquí no está el teléfono, está tu nube."
+            android:textSize="18sp" android:textColor="#51607A" android:paddingTop="12dp" />
+
+        <TextView android:id="@+id/cuenta_nube"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="" android:textSize="20sp" android:textStyle="bold"
+            android:paddingTop="24dp" android:paddingBottom="24dp" android:textColor="#1D3557" />
+
+        <Button android:id="@+id/boton_abrir_web"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Abrir la nube en el navegador" android:textSize="20sp" android:padding="16dp" />
+    </LinearLayout>
+</ScrollView>

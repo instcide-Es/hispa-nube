@@ -1,0 +1,31 @@
+# Configuración de Hispa Nube — EJEMPLO con PLACEHOLDERS.
+# Copia este fichero a una ruta NO versionada (p. ej. datos/config.conf) y ajústalo a tu máquina.
+# Formato: clave = valor. Las líneas que empiezan por # son comentarios.
+# NO pongas secretos aquí (ni contraseñas ni tokens).
+
+# Dirección de escucha. Por diseño solo local: nginx hace de proxy inverso con HTTPS.
+direccion = 127.0.0.1
+
+# Puerto local donde escucha el servicio (detrás de nginx).
+puerto = 8095
+
+# Carpeta de datos (base de datos SQLite y temporales de subida).
+ruta_datos = /RUTA/A/DATOS
+
+# Fichero de la base de datos SQLite. Si se deja en blanco, se usa ruta_datos/hispa-nube.db
+# base_datos = /RUTA/A/DATOS/hispa-nube.db
+
+# Originales INTACTOS de las fotos/vídeos. Ponlo en el disco donde tengas sitio para crecer,
+# en una carpeta propia de Hispa Nube (separada de otros programas).
+ruta_originales = /RUTA/A/ORIGINALES
+
+# Caché de miniaturas (regenerable). Mejor en un disco rápido. No es copia de nada.
+ruta_miniaturas = /RUTA/A/MINIATURAS
+
+# Cuántas miniaturas se generan a la vez. 1 = lo más suave (la máquina puede compartir con otros
+# servicios). Súbelo solo si ves que sobra margen.
+trabajadores_miniaturas = 1
+
+# Cuota de espacio por usuario por defecto, en MB. 0 = sin límite. Se puede afinar por usuario
+# desde el panel de administración (la cuota del usuario, si es > 0, manda).
+cuota_mb_defecto = 0

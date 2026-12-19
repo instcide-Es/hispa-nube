@@ -1,0 +1,52 @@
+# Unidad systemd para Hispa Nube — EJEMPLO con PLACEHOLDERS.
+# Copia a /etc/systemd/system/hispa-nube.service y cambia las RUTAS por las de tu instalación.
+[Unit]
+Description=Hispa Nube — nube propia de fotos y archivos
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Usuario de sistema dedicado, sin login (créalo: useradd --system --home /RUTA/APP hispa-nube).
+User=hispa-nube
+Group=hispa-nube
+
+ExecStart=/RUTA/APP/bin/hispa-nube -config /RUTA/APP/datos/config.conf
+WorkingDirectory=/RUTA/APP
+Restart=always
+RestartSec=3
+
+# --- Endurecimiento (systemd sandbox) ---
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# Únicos sitios donde puede escribir: datos, caché de miniaturas y la carpeta de originales.
+ReadWritePaths=/RUTA/APP/datos /RUTA/A/MINIATURAS /RUTA/A/ORIGINALES
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# OJO: NO actives MemoryDenyWriteExecute: libvips (orc) y ffmpeg generan código en memoria.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# --- Buena vecindad (si comparte máquina con otros servicios) ---
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

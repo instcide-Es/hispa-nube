@@ -1,0 +1,37 @@
+// Hispa Nube — la nube propia de la familia Hispa (software libre).
+// Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.
+
+// Cuotas de espacio por usuario: el servicio es privado y está abierto a internet, así que ni
+// los usuarios dados de alta deben poder llenar el disco. La cuota del usuario (si es > 0) manda;
+// si no, se usa la cuota por defecto del servidor (config). Si ambas son 0, no hay límite.
+package servidor
+
+import (
+	"context"
+
+	"hispanube/internal/fotos"
+	"hispanube/internal/usuarios"
+)
+
+// cuotaBytes devuelve el límite de espacio del usuario en bytes (0 = sin límite).
+func (s *Servidor) cuotaBytes(u *usuarios.Usuario) int64 {
+	mb := s.cfg.CuotaMBDefecto
+	if u.CuotaMB > 0 {
+		mb = u.CuotaMB
+	}
+	if mb <= 0 {
+		return 0
+	}
+	return int64(mb) * 1024 * 1024
+}
+
+// cuotaSupera indica si guardar nuevosBytes dejaría al usuario por encima de su cuota.
+// Devuelve false si no hay límite.
+func (s *Servidor) cuotaSupera(ctx context.Context, u *usuarios.Usuario, nuevosBytes int64) bool {
+	lim := s.cuotaBytes(u)
+	if lim <= 0 {
+		return false
+	}
+	uso, _ := fotos.UsoBytes(ctx, s.bd, u.ID)
+	return uso+nuevosBytes > lim
+}

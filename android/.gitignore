@@ -1,0 +1,6 @@
+# Android / Gradle (lo generado no entra en git)
+.gradle/
+build/
+local.properties
+salida/
+*.apk

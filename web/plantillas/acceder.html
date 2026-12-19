@@ -1,0 +1,24 @@
+{{template "cabeza" .}}
+<main class="acceso">
+  <div class="tarjeta-acceso">
+    <h1>Hispa&nbsp;Nube</h1>
+    <p class="lema">Tu nube propia, en casa.</p>
+
+    {{if .Error}}<p class="aviso-error" role="alert">{{.Error}}</p>{{end}}
+
+    <form method="post" action="{{.Prefijo}}/acceder" class="formulario">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label for="usuario">Usuario</label>
+      <input id="usuario" name="usuario" type="text" autocomplete="username"
+             autocapitalize="none" autofocus value="{{.Usuario_intento}}" required>
+
+      <label for="contrasena">Contraseña</label>
+      <input id="contrasena" name="contrasena" type="password"
+             autocomplete="current-password" required>
+
+      <button type="submit" class="boton-grande">Entrar</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

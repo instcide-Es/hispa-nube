@@ -1,0 +1,18 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="albumes">
+  <div class="titulo-pagina">
+    <h1>Mis álbumes</h1>
+    <p class="sub">Agrupa tus fotos como quieras.</p>
+  </div>
+
+  <div class="herramientas">
+    <button type="button" id="btn-nuevo-album" class="boton-grande">➕ Nuevo álbum</button>
+  </div>
+
+  <div id="rejilla-albumes" class="rejilla-albumes"></div>
+  <p id="sin-albumes" class="vacio-grande" hidden>Todavía no tienes álbumes. Crea el primero con el botón de arriba.</p>
+</main>
+
+<script src="{{.Prefijo}}/estaticos/app.js"></script>
+{{template "pie" .}}

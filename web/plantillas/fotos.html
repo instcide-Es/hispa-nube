@@ -1,0 +1,49 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="fotos">
+  <div class="titulo-pagina">
+    <h1>Mis fotos</h1>
+    <p class="sub" id="recuento">{{if .NumFotos}}{{.NumFotos}} elementos{{else}}Aún no has subido nada{{end}}</p>
+  </div>
+
+  <div class="herramientas">
+    <button type="button" id="btn-seleccionar" class="boton-sec">Seleccionar</button>
+    <a href="{{.Prefijo}}/subir" class="boton-grande">⬆️ Subir fotos</a>
+  </div>
+
+  {{if not .NumFotos}}
+  <div class="vacio-grande">
+    <p>📷 Todavía no hay fotos.</p>
+    <a href="{{.Prefijo}}/subir" class="boton-grande">Subir mis primeras fotos</a>
+  </div>
+  {{end}}
+
+  <div id="linea" class="linea-tiempo"></div>
+  <div id="centinela" class="centinela"></div>
+  <p id="cargando" class="cargando" hidden>Cargando…</p>
+</main>
+
+<!-- Barra de selección (oculta hasta que se selecciona algo) -->
+<div id="barra-seleccion" class="barra-seleccion" hidden>
+  <span id="texto-seleccion">0 seleccionadas</span>
+  <button type="button" id="btn-anadir-album" class="boton-grande">Añadir a un álbum</button>
+  <button type="button" id="btn-cancelar-seleccion" class="boton-sec">Cancelar</button>
+</div>
+
+<!-- Visor a pantalla completa -->
+<div id="visor" class="visor" hidden>
+  <button class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar">✕</button>
+  <button class="visor-nav visor-ant" id="visor-ant" aria-label="Anterior">‹</button>
+  <div class="visor-medio" id="visor-medio"></div>
+  <button class="visor-nav visor-sig" id="visor-sig" aria-label="Siguiente">›</button>
+  <div class="visor-pie">
+    <span id="visor-fecha"></span>
+    <span class="visor-acciones">
+      <button type="button" id="visor-album" class="boton-sec">Añadir a álbum</button>
+      <a id="visor-descargar" class="boton-sec" href="#">⬇️ Descargar</a>
+    </span>
+  </div>
+</div>
+
+<script src="{{.Prefijo}}/estaticos/app.js"></script>
+{{template "pie" .}}

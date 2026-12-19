@@ -1,0 +1,28 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="subir">
+  <div class="titulo-pagina">
+    <h1>Subir fotos</h1>
+    <p class="sub">Arrastra tus fotos aquí o pulsa el botón. Se ordenan solas por fecha.</p>
+  </div>
+
+  <div id="zona" class="zona-soltar">
+    <p class="zona-icono">⬆️</p>
+    <p class="zona-texto">Arrastra aquí tus fotos y vídeos</p>
+    <p class="zona-o">— o —</p>
+    <button type="button" id="btn-elegir" class="boton-grande">Elegir del dispositivo</button>
+    <input id="entrada-ficheros" type="file" multiple
+           accept="{{.Formatos}}" hidden>
+    <p class="zona-ayuda">Fotos (JPEG, PNG, WebP, HEIC…) y vídeos cortos (MP4, MOV).</p>
+  </div>
+
+  <div class="resumen-subida" id="resumen" hidden>
+    <p id="resumen-texto"></p>
+    <a href="{{.Prefijo}}/fotos" class="boton-grande" id="ver-fotos" hidden>Ver mis fotos</a>
+  </div>
+
+  <ul id="lista-subida" class="lista-subida"></ul>
+</main>
+
+<script src="{{.Prefijo}}/estaticos/app.js"></script>
+{{template "pie" .}}

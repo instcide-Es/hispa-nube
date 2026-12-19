@@ -1,0 +1,12 @@
+# Binarios compilados
+/bin/
+
+# Datos en ejecución (NO van al repositorio): base de datos, WAL y config con rutas locales
+/datos/
+*.db
+*.db-wal
+*.db-shm
+
+# Fases siguientes (nunca al repositorio: son datos de usuario)
+/originales/
+/miniaturas/

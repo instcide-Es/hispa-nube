@@ -1,0 +1,39 @@
+{{define "cabeza"}}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1565c0">
+  <meta name="csrf" content="{{.CSRF}}">
+  <meta name="prefijo" content="{{.Prefijo}}">
+  <title>{{.Titulo}} · Hispa Nube</title>
+  <link rel="stylesheet" href="{{.Prefijo}}/estaticos/estilo.css">
+</head>
+<body>
+{{end}}
+
+{{define "barra"}}
+<header class="barra">
+  <a class="marca" href="{{.Prefijo}}/fotos">Hispa&nbsp;Nube</a>
+  <nav class="menu">
+    <a href="{{.Prefijo}}/fotos"><span class="ico">🖼️</span><span>Fotos</span></a>
+    <a href="{{.Prefijo}}/albumes"><span class="ico">📚</span><span>Álbumes</span></a>
+    <a href="{{.Prefijo}}/subir"><span class="ico">⬆️</span><span>Subir</span></a>
+    {{if .EsAdmin}}<a href="{{.Prefijo}}/admin"><span class="ico">⚙️</span><span>Administración</span></a>{{end}}
+  </nav>
+  <form class="salir" method="post" action="{{.Prefijo}}/salir">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <span class="quien">👤 {{.Usuario}}</span>
+    <button type="submit" class="boton-sec">Salir</button>
+  </form>
+</header>
+{{end}}
+
+{{define "pie"}}
+<footer class="pie">
+  <p>Hispa Nube · versión {{.Version}} · tu nube propia, en casa</p>
+</footer>
+</body>
+</html>
+{{end}}

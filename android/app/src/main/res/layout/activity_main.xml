@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#F5F7FA">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Copia de seguridad de fotos"
+            android:textSize="26sp" android:textStyle="bold" android:textColor="#1D3557"
+            android:paddingBottom="12dp" />
+
+        <!-- Tarjeta de estado -->
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="#FFFFFF"
+            android:padding="20dp" android:elevation="2dp">
+            <TextView android:id="@+id/estado"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Copia en pausa" android:textSize="30sp" android:textStyle="bold"
+                android:textColor="#1D3557" />
+            <TextView android:id="@+id/copiadas"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Copiadas: 0" android:textSize="22sp" android:paddingTop="12dp" />
+            <TextView android:id="@+id/pendientes"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Pendientes: 0" android:textSize="22sp" />
+            <TextView android:id="@+id/mensaje"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="" android:textSize="18sp" android:textColor="#51607A"
+                android:paddingTop="8dp" />
+        </LinearLayout>
+
+        <Button android:id="@+id/boton_copia"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Activar la copia automática" android:textSize="20sp"
+            android:layout_marginTop="16dp" android:padding="16dp" />
+
+        <Button android:id="@+id/boton_ahora"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Copiar ahora" android:textSize="18sp" android:layout_marginTop="8dp" />
+
+        <!-- Tarjeta de batería -->
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="#FFF3CD"
+            android:padding="18dp" android:layout_marginTop="20dp">
+            <TextView android:id="@+id/bateria_texto"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="" android:textSize="18sp" android:textColor="#5B4A00" />
+            <Button android:id="@+id/boton_bateria"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Dejar que la copia funcione siempre" android:textSize="18sp"
+                android:layout_marginTop="12dp" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#D9E2EC" android:layout_marginTop="24dp" />
+
+        <Button android:id="@+id/boton_nube"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Ver mis fotos en la nube" android:textSize="18sp"
+            android:layout_marginTop="16dp" />
+        <Button android:id="@+id/boton_ajustes"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Ajustes" android:textSize="18sp" android:layout_marginTop="8dp" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Esta app solo copia tus fotos a tu nube. Para verlas, usa «Ver mis fotos en la nube»."
+            android:textSize="15sp" android:textColor="#51607A" android:paddingTop="20dp" />
+    </LinearLayout>
+</ScrollView>

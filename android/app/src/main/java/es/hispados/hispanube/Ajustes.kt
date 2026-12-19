@@ -1,0 +1,55 @@
+// Hispa Nube — la nube propia de la familia Hispa (software libre).
+// Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.
+
+package es.hispados.hispanube
+
+import android.content.Context
+
+/**
+ * Ajustes de la app, guardados en las preferencias del móvil. Nada de datos de ninguna casa
+ * concreta va aquí dentro del código: la dirección del servidor la escribe el usuario.
+ */
+object Ajustes {
+    private const val PREF = "hn_ajustes"
+    private const val K_URL = "servidor_url"
+    private const val K_SOLO_WIFI = "solo_wifi"
+    private const val K_COPIA = "copia_activa"
+    private const val K_BUCKETS = "buckets"
+    private const val K_ULT_COPIADAS = "ult_copiadas"
+    private const val K_ULT_PENDIENTES = "ult_pendientes"
+    private const val K_ULT_MENSAJE = "ult_mensaje"
+
+    private fun p(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    var servidorUrl: String
+        get() = p(ctxGlobal).getString(K_URL, "") ?: ""
+        set(v) { p(ctxGlobal).edit().putString(K_URL, v.trim().trimEnd('/')).apply() }
+
+    var soloWifi: Boolean
+        get() = p(ctxGlobal).getBoolean(K_SOLO_WIFI, true)
+        set(v) { p(ctxGlobal).edit().putBoolean(K_SOLO_WIFI, v).apply() }
+
+    var copiaActiva: Boolean
+        get() = p(ctxGlobal).getBoolean(K_COPIA, false)
+        set(v) { p(ctxGlobal).edit().putBoolean(K_COPIA, v).apply() }
+
+    /** Ids de las carpetas (álbumes) del móvil que se copian. Vacío = solo la Cámara (auto). */
+    var buckets: Set<String>
+        get() = p(ctxGlobal).getStringSet(K_BUCKETS, emptySet()) ?: emptySet()
+        set(v) { p(ctxGlobal).edit().putStringSet(K_BUCKETS, v).apply() }
+
+    fun guardarEstado(ctx: Context, copiadas: Int, pendientes: Int, mensaje: String) {
+        p(ctx).edit()
+            .putInt(K_ULT_COPIADAS, copiadas)
+            .putInt(K_ULT_PENDIENTES, pendientes)
+            .putString(K_ULT_MENSAJE, mensaje)
+            .apply()
+    }
+
+    fun ultCopiadas(ctx: Context) = p(ctx).getInt(K_ULT_COPIADAS, 0)
+    fun ultPendientes(ctx: Context) = p(ctx).getInt(K_ULT_PENDIENTES, 0)
+    fun ultMensaje(ctx: Context) = p(ctx).getString(K_ULT_MENSAJE, "") ?: ""
+
+    // Contexto de aplicación (lo fija App.onCreate) para no tener que pasarlo en cada getter.
+    lateinit var ctxGlobal: Context
+}

@@ -1,0 +1,176 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="admin">
+  <div class="titulo-pagina">
+    <h1>Administración</h1>
+    <p class="sub">Gestiona las cuentas y los grupos de tu nube. Las cuentas se crean solo aquí: nadie puede registrarse por su cuenta.</p>
+  </div>
+
+  {{if .Aviso}}<div class="aviso-ok" role="status">✅ {{.Aviso}}</div>{{end}}
+  {{if .Error}}<div class="aviso-mal" role="alert">⚠️ {{.Error}}</div>{{end}}
+
+  <!-- ===================== CUENTAS ===================== -->
+  <section class="bloque-admin">
+    <h2>👤 Cuentas</h2>
+
+    <details class="tarjeta-admin" open>
+      <summary><strong>Crear una cuenta nueva</strong></summary>
+      <form method="post" action="{{.Prefijo}}/admin/usuarios/crear" class="form-admin">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Nombre de acceso (sin espacios)
+          <input type="text" name="usuario" autocomplete="off" required>
+        </label>
+        <label>Nombre a mostrar (opcional)
+          <input type="text" name="nombre" autocomplete="off">
+        </label>
+        <label>Contraseña (mínimo {{.LargoMin}} caracteres, no muy común)
+          <input type="text" name="contrasena" autocomplete="off" required>
+        </label>
+        <label class="fila-check">
+          <input type="checkbox" name="es_admin" value="si"> Es administrador
+        </label>
+        <button type="submit" class="boton-grande">Crear cuenta</button>
+      </form>
+    </details>
+
+    <div class="tabla-cuentas">
+      {{range .Usuarios}}
+      <div class="fila-cuenta">
+        <div class="quien-cuenta">
+          <span class="nombre-cuenta">{{.U.Usuario}}</span>
+          <span class="detalle-cuenta">{{.U.Nombre}}</span>
+          <span class="etiquetas">
+            {{if .U.EsAdmin}}<span class="chip chip-admin">administrador</span>{{end}}
+            {{if .U.Habilitado}}<span class="chip chip-ok">activa</span>{{else}}<span class="chip chip-off">deshabilitada</span>{{end}}
+            {{if eq .U.ID $.YoID}}<span class="chip">tú</span>{{end}}
+          </span>
+          <span class="espacio">Espacio usado: {{.UsoMB}} MB{{if .LimiteMB}} de {{.LimiteMB}} MB{{else}} (sin límite){{end}}</span>
+        </div>
+
+        <div class="acciones-cuenta">
+          {{if ne .U.ID $.YoID}}
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/admin">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            {{if .U.EsAdmin}}
+              <input type="hidden" name="valor" value="no">
+              <button type="submit" class="boton-sec">Quitar administrador</button>
+            {{else}}
+              <input type="hidden" name="valor" value="si">
+              <button type="submit" class="boton-sec">Hacer administrador</button>
+            {{end}}
+          </form>
+
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/habilitar">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            {{if .U.Habilitado}}
+              <input type="hidden" name="valor" value="no">
+              <button type="submit" class="boton-sec">Deshabilitar</button>
+            {{else}}
+              <input type="hidden" name="valor" value="si">
+              <button type="submit" class="boton-sec">Habilitar</button>
+            {{end}}
+          </form>
+          {{end}}
+
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/reset" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="text" name="contrasena" placeholder="Nueva contraseña" autocomplete="off" required>
+            <button type="submit" class="boton-sec">Cambiar contraseña</button>
+          </form>
+
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/cuota" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="number" name="cuota_mb" min="0" value="{{.CuotaMB}}" title="Cuota en MB (0 = valor por defecto)">
+            <button type="submit" class="boton-sec">Guardar cuota (MB)</button>
+          </form>
+
+          {{if ne .U.ID $.YoID}}
+          <details class="peligro">
+            <summary>Eliminar cuenta…</summary>
+            <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/eliminar">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <p class="aviso-peligro">Se elimina la cuenta «{{.U.Usuario}}» y dejará de ver sus fotos en la web.
+              Los <strong>archivos originales</strong> de sus fotos <strong>NO se borran del disco</strong> (quedan guardados).</p>
+              <label class="fila-check"><input type="checkbox" name="confirmar" value="si" required> Sí, eliminar esta cuenta</label>
+              <button type="submit" class="boton-peligro">Eliminar «{{.U.Usuario}}»</button>
+            </form>
+          </details>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <!-- ===================== GRUPOS ===================== -->
+  <section class="bloque-admin">
+    <h2>👥 Grupos</h2>
+    <p class="sub">Los grupos reúnen a varias personas. Más adelante servirán para compartir con todo un grupo de una vez.</p>
+
+    <details class="tarjeta-admin" open>
+      <summary><strong>Crear un grupo nuevo</strong></summary>
+      <form method="post" action="{{.Prefijo}}/admin/grupos/crear" class="form-admin">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <label>Nombre del grupo
+          <input type="text" name="nombre" autocomplete="off" required>
+        </label>
+        <button type="submit" class="boton-grande">Crear grupo</button>
+      </form>
+    </details>
+
+    {{range .Grupos}}
+    <div class="tarjeta-grupo">
+      <div class="cab-grupo">
+        <h3>{{.Grupo.Nombre}}</h3>
+        <span class="chip">{{.Grupo.NumMiembros}} persona(s)</span>
+      </div>
+
+      <div class="miembros-grupo">
+        {{if .Miembros}}
+          {{$g := .Grupo}}
+          {{range .Miembros}}
+          <form method="post" action="{{$.Prefijo}}/admin/grupos/{{$g.ID}}/quitar" class="chip-miembro">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="usuario_id" value="{{.ID}}">
+            <span>{{.Usuario}}</span>
+            <button type="submit" title="Quitar del grupo">✕</button>
+          </form>
+          {{end}}
+        {{else}}
+          <p class="vacio">Este grupo todavía no tiene a nadie.</p>
+        {{end}}
+      </div>
+
+      <div class="acciones-grupo">
+        {{if .NoMiembros}}
+        <form method="post" action="{{$.Prefijo}}/admin/grupos/{{.Grupo.ID}}/anadir" class="form-inline">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <select name="usuario_id" required>
+            <option value="">Añadir a alguien…</option>
+            {{range .NoMiembros}}<option value="{{.ID}}">{{.Usuario}}</option>{{end}}
+          </select>
+          <button type="submit" class="boton-sec">Añadir</button>
+        </form>
+        {{end}}
+
+        <form method="post" action="{{$.Prefijo}}/admin/grupos/{{.Grupo.ID}}/renombrar" class="form-inline">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <input type="text" name="nombre" placeholder="Nuevo nombre" autocomplete="off" required>
+          <button type="submit" class="boton-sec">Renombrar</button>
+        </form>
+
+        <details class="peligro">
+          <summary>Borrar grupo…</summary>
+          <form method="post" action="{{$.Prefijo}}/admin/grupos/{{.Grupo.ID}}/borrar">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <p class="aviso-peligro">Se borra el grupo «{{.Grupo.Nombre}}». No se borra ninguna cuenta ni ninguna foto.</p>
+            <button type="submit" class="boton-peligro">Borrar grupo</button>
+          </form>
+        </details>
+      </div>
+    </div>
+    {{end}}
+  </section>
+</main>
+
+{{template "pie" .}}
