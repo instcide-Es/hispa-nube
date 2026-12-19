@@ -15,30 +15,34 @@
 
 {{define "barra"}}
 <header class="barra">
-  <a class="marca" href="{{.Prefijo}}/fotos">Hispa&nbsp;Nube</a>
-  <nav class="menu">
-    <a href="{{.Prefijo}}/fotos"><span class="ico">🖼️</span><span>Fotos</span></a>
-    <a href="{{.Prefijo}}/albumes"><span class="ico">📚</span><span>Álbumes</span></a>
-    <a href="{{.Prefijo}}/favoritos"><span class="ico">⭐</span><span>Favoritos</span></a>
-    <a href="{{.Prefijo}}/recuerdos"><span class="ico">🕰️</span><span>Recuerdos</span></a>
-    <a href="{{.Prefijo}}/archivos"><span class="ico">📁</span><span>Archivos</span></a>
-    <a href="{{.Prefijo}}/contactos"><span class="ico">👥</span><span>Contactos</span></a>
-    <a href="{{.Prefijo}}/calendario"><span class="ico">📅</span><span>Calendario</span></a>
-    <a href="{{.Prefijo}}/subir"><span class="ico">⬆️</span><span>Subir</span></a>
-    <a href="{{.Prefijo}}/buscar"><span class="ico">🔍</span><span>Buscar</span></a>
-    <a href="{{.Prefijo}}/compartido-conmigo"><span class="ico">📥</span><span>Compartido conmigo</span></a>
-    <a href="{{.Prefijo}}/compartido"><span class="ico">🔗</span><span>Compartido</span></a>
-    <a href="{{.Prefijo}}/conectar-movil"><span class="ico">📱</span><span>Conectar móvil</span></a>
-    {{if .EsAdmin}}<a href="{{.Prefijo}}/admin"><span class="ico">⚙️</span><span>Administración</span></a>{{end}}
-  </nav>
-  <div class="cuenta-barra">
-    <a class="campana" href="{{.Prefijo}}/avisos" title="Avisos">🔔{{if .Avisos}}<span class="campana-num">{{.Avisos}}</span>{{end}}</a>
-    <a class="quien" href="{{.Prefijo}}/seguridad" title="Seguridad y tu cuenta">👤 {{.Usuario}}</a>
-    <form class="salir" method="post" action="{{.Prefijo}}/salir">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <button type="submit" class="boton-sec">Salir</button>
-    </form>
+  <div class="barra-sup">
+    <a class="marca" href="{{.Prefijo}}/fotos">Hispa&nbsp;Nube</a>
+    <div class="cuenta-barra">
+      <a class="campana" href="{{.Prefijo}}/avisos" title="Avisos" aria-label="Avisos"><span class="ico" aria-hidden="true">🔔</span>{{if .Avisos}}<span class="campana-num">{{.Avisos}}</span>{{end}}</a>
+      <a class="quien" href="{{.Prefijo}}/seguridad" title="Seguridad y tu cuenta"><span class="ico" aria-hidden="true">👤</span><span class="nombre-usuario">{{.Usuario}}</span></a>
+      <form class="salir" method="post" action="{{.Prefijo}}/salir">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button type="submit" class="boton-sec">Salir</button>
+      </form>
+    </div>
   </div>
+  <input type="checkbox" id="abre-menu" class="abre-menu" aria-label="Abrir o cerrar el menú">
+  <label for="abre-menu" class="menu-boton"><span class="ico" aria-hidden="true">☰</span><span>Menú</span></label>
+  <nav class="menu" aria-label="Menú principal">
+    <a href="{{.Prefijo}}/fotos"><span class="ico" aria-hidden="true">🖼️</span><span>Fotos</span></a>
+    <a href="{{.Prefijo}}/albumes"><span class="ico" aria-hidden="true">📚</span><span>Álbumes</span></a>
+    <a href="{{.Prefijo}}/favoritos"><span class="ico" aria-hidden="true">⭐</span><span>Favoritos</span></a>
+    <a href="{{.Prefijo}}/recuerdos"><span class="ico" aria-hidden="true">🕰️</span><span>Recuerdos</span></a>
+    <a href="{{.Prefijo}}/archivos"><span class="ico" aria-hidden="true">📁</span><span>Archivos</span></a>
+    <a href="{{.Prefijo}}/contactos"><span class="ico" aria-hidden="true">👥</span><span>Contactos</span></a>
+    <a href="{{.Prefijo}}/calendario"><span class="ico" aria-hidden="true">📅</span><span>Calendario</span></a>
+    <a href="{{.Prefijo}}/subir"><span class="ico" aria-hidden="true">⬆️</span><span>Subir</span></a>
+    <a href="{{.Prefijo}}/buscar"><span class="ico" aria-hidden="true">🔍</span><span>Buscar</span></a>
+    <a href="{{.Prefijo}}/compartido-conmigo"><span class="ico" aria-hidden="true">📥</span><span>Compartido conmigo</span></a>
+    <a href="{{.Prefijo}}/compartido"><span class="ico" aria-hidden="true">🔗</span><span>Compartido</span></a>
+    <a href="{{.Prefijo}}/conectar-movil"><span class="ico" aria-hidden="true">📱</span><span>Conectar móvil</span></a>
+    {{if .EsAdmin}}<a href="{{.Prefijo}}/admin"><span class="ico" aria-hidden="true">⚙️</span><span>Administración</span></a>{{end}}
+  </nav>
 </header>
 {{end}}
 

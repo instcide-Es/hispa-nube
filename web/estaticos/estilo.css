@@ -70,19 +70,25 @@ a { color: var(--azul-oscuro); }
 .boton-sec.peligro { color: var(--rojo); }
 .boton-sec.peligro:hover { border-color: var(--rojo); }
 
-/* ---------- Barra superior ---------- */
+/* ---------- Barra superior (cabecera + menu) ----------
+   La cabecera es una barra pegada arriba con DOS zonas:
+   - fila superior: la marca a la izquierda y, a la derecha, avisos + usuario + "Salir".
+   - el menu, con ICONO + TEXTO en cada opcion. En escritorio es una franja horizontal;
+     en el movil se recoge tras el boton (triple barra) "Menu" (truco de casilla, sin JavaScript). */
 .barra {
   position: sticky;
   top: 0;
   z-index: 20;
   background: var(--azul);
   color: #fff;
+  box-shadow: var(--sombra);
+}
+.barra-sup {
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 12px;
   padding: 10px 16px;
-  box-shadow: var(--sombra);
-  flex-wrap: wrap;
 }
 .barra .marca {
   color: #fff;
@@ -90,12 +96,47 @@ a { color: var(--azul-oscuro); }
   font-size: 1.3rem;
   text-decoration: none;
   letter-spacing: .3px;
+  white-space: nowrap;
 }
+.cuenta-barra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.barra .campana {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  text-decoration: none;
+  color: #eaf2ff;
+  min-width: 44px;
+  min-height: 44px;
+}
+.barra .quien {
+  color: #eaf2ff;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.barra .quien .ico { font-size: 1.2rem; }
+.barra .salir { margin: 0; display: flex; align-items: center; }
+.barra .salir .boton-sec { padding: 10px 16px; min-height: 44px; }
+
+/* Casilla oculta que abre/cierra el menu en el movil (accesible por teclado). */
+.abre-menu { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.menu-boton { display: none; }   /* en escritorio el menu va siempre visible */
+
+/* Menu: icono + texto, SIEMPRE. En escritorio, franja horizontal que envuelve. */
 .barra .menu {
   display: flex;
-  gap: 8px;
-  flex: 1;
   flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
 }
 .barra .menu a {
   color: #fff;
@@ -106,17 +147,10 @@ a { color: var(--azul-oscuro); }
   align-items: center;
   gap: 8px;
   font-weight: 600;
+  min-height: 44px;
 }
 .barra .menu a:hover { background: rgba(255,255,255,.18); }
 .barra .menu .ico { font-size: 1.2rem; }
-.barra .salir {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-}
-.barra .quien { color: #eaf2ff; font-weight: 600; }
-.barra .salir .boton-sec { padding: 8px 14px; min-height: 40px; }
 
 /* ---------- Contenido ---------- */
 .contenido { max-width: 1200px; margin: 0 auto; padding: 20px 16px 80px; }
@@ -174,7 +208,7 @@ a { color: var(--azul-oscuro); }
 .dia-grupo { margin-bottom: 26px; }
 .dia-cabecera {
   position: sticky;
-  top: 64px;
+  top: 116px;
   background: var(--fondo);
   padding: 8px 2px;
   font-size: 1.15rem;
@@ -395,15 +429,52 @@ a { color: var(--azul-oscuro); }
 .foto-sola { text-align: center; margin: 16px 0; }
 .foto-sola img, .foto-sola video { max-width: 100%; border-radius: var(--radio); }
 
-/* ---------- Móvil ---------- */
-@media (max-width: 640px) {
+/* ---------- Movil (pantalla estrecha) ----------
+   El menu se recoge tras el boton (triple barra) "Menu". Cada opcion, a lo ancho, icono + texto. */
+@media (max-width: 760px) {
   body { font-size: 18px; }
-  .barra { gap: 8px; padding: 8px 12px; }
-  .barra .marca { font-size: 1.1rem; }
-  .barra .menu a span:not(.ico) { display: none; } /* en móvil, solo iconos en el menú */
-  .barra .menu a { padding: 10px; }
+  .barra-sup { padding: 10px 14px; gap: 10px; }
+  .barra .marca { font-size: 1.15rem; }
+  .nombre-usuario { display: inline-block; max-width: 8ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+  /* Boton grande para abrir el menu. */
+  .menu-boton {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 12px 10px;
+    padding: 14px 16px;
+    background: rgba(255,255,255,.15);
+    color: #fff;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 1.1rem;
+    min-height: 52px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: rgba(255,255,255,.3);
+  }
+  .menu-boton .ico { font-size: 1.5rem; }
+  .abre-menu:focus-visible ~ .menu-boton { outline: 3px solid #fff; outline-offset: 2px; }
+
+  /* Menu plegado: una columna de botones grandes, oculta hasta pulsar el boton. */
+  .barra .menu {
+    display: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 0 12px 12px;
+  }
+  .abre-menu:checked ~ .menu { display: flex; }
+  .barra .menu a {
+    width: 100%;
+    font-size: 1.12rem;
+    padding: 14px 16px;
+    min-height: 52px;
+    background: rgba(255,255,255,.10);
+  }
+
   .rejilla, .rejilla-fotos { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px; }
-  .dia-cabecera { top: 56px; }
+  .dia-cabecera { top: 126px; }
   .titulo-pagina h1 { font-size: 1.6rem; }
 }
 
