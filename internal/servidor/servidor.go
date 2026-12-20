@@ -818,6 +818,7 @@ func (a *respuestaAmable) WriteHeader(codigo int) {
 		a.ResponseWriter.WriteHeader(codigo)
 		_ = a.s.plantillas.ExecuteTemplate(a.ResponseWriter, "no_encontrada.html", map[string]any{
 			"Titulo": "Página no encontrada", "Prefijo": a.s.prefijo(a.r), "CSRF": "",
+			"EnlacePublico": strings.HasPrefix(a.r.URL.Path, "/c/"),
 		})
 		return
 	}

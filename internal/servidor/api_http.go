@@ -214,7 +214,7 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 	escribirJSON(w, http.StatusOK, map[string]any{
 		"token":    token,
 		"usuario":  u.Usuario,
-		"nombre":   u.Nombre,
+		"nombre":   nombreParaSaludo(u.Nombre), // con la inicial en mayúscula, para el «Hola, …» de la app
 		"es_admin": u.EsAdmin,
 	})
 }
@@ -223,7 +223,7 @@ func (s *Servidor) apiYoHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	resp := map[string]any{
 		"usuario":  u.Usuario,
-		"nombre":   u.Nombre,
+		"nombre":   nombreParaSaludo(u.Nombre), // con la inicial en mayúscula, para el «Hola, …» de la app
 		"es_admin": u.EsAdmin,
 	}
 	// La versión se incluye para cualquier usuario AUTENTICADO: a quien ya tiene sesión no le

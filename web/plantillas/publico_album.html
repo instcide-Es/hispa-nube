@@ -7,7 +7,7 @@
       data-base="{{.Base}}" data-descargar="{{if .PuedeDescargar}}1{{else}}0{{end}}">
   <div class="titulo-pagina">
     <h1>{{.Titulo}}</h1>
-    <p class="sub">{{.NumFotos}} elemento(s){{if .PuedeDescargar}} · puedes verlos y descargarlos{{else}} · solo para ver{{end}}</p>
+    <p class="sub">{{if eq .NumFotos 1}}1 foto{{else}}{{.NumFotos}} fotos{{end}}{{if .PuedeDescargar}} · puedes verlos y descargarlos{{else}} · solo para ver{{end}}</p>
   </div>
 
   {{if .Fotos}}

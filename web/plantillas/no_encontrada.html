@@ -1,9 +1,14 @@
 {{template "cabeza" .}}
 <main class="contenido" data-pagina="no-encontrada">
   <div class="vacio-grande">
+    {{if .EnlacePublico}}
+    <h1>Este enlace ya no está disponible</h1>
+    <p>Puede que haya caducado, que se haya dejado de compartir o que la dirección esté incompleta. Pide a quien te lo envió que te mande uno nuevo.</p>
+    {{else}}
     <h1>No hemos encontrado esa página</h1>
     <p>Puede que la dirección esté mal escrita o que lo que buscabas ya no esté. Tus fotos y tus archivos siguen a salvo.</p>
     <a href="{{.Prefijo}}/" class="boton-grande">Volver al inicio</a>
+    {{end}}
   </div>
 </main>
 </body>

@@ -57,7 +57,7 @@
       <a class="arch-principal" href="{{$.Prefijo}}/archivos?c={{.ID}}">
         <span class="arch-icono">📁</span>
         <span class="arch-nombre">{{.Nombre}}</span>
-        <span class="arch-detalle">{{.NumSub}} carpeta(s) · {{.NumFich}} archivo(s)</span>
+        <span class="arch-detalle">{{if eq .NumSub 1}}1 carpeta{{else}}{{.NumSub}} carpetas{{end}} · {{if eq .NumFich 1}}1 archivo{{else}}{{.NumFich}} archivos{{end}}</span>
       </a>
       <details class="arch-acciones">
         <summary class="boton-sec">Opciones</summary>

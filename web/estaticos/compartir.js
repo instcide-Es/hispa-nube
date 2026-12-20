@@ -272,7 +272,7 @@
       if (!sel.size) { avisar("No has seleccionado fotos"); return; }
       const r = await postJSON(U("/api/compartido/album/" + albumID + "/anadir"), { fotos: [...sel] });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) { m.cerrar(); avisar((d.anadidas || 0) + " foto(s) añadidas"); trasAnadir(); }
+      if (r.ok) { m.cerrar(); avisar(d.anadidas === 1 ? "1 foto añadida" : (d.anadidas || 0) + " fotos añadidas"); trasAnadir(); }
       else { avisar(d.error || "No se pudo añadir"); }
     };
   }

@@ -156,7 +156,7 @@
     <div class="tarjeta-grupo">
       <div class="cab-grupo">
         <h3>{{.Grupo.Nombre}}</h3>
-        <span class="chip">{{.Grupo.NumMiembros}} persona(s)</span>
+        <span class="chip">{{if eq .Grupo.NumMiembros 1}}1 persona{{else}}{{.Grupo.NumMiembros}} personas{{end}}</span>
       </div>
 
       <div class="miembros-grupo">
