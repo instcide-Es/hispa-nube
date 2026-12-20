@@ -15,6 +15,7 @@ class VigiaWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
     override fun doWork(): Result {
         try {
             if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
+                Ajustes.marcarVida()
                 Programador.copiarAhora(applicationContext)
             }
         } catch (t: Throwable) {

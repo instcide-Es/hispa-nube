@@ -309,6 +309,7 @@ class AjustesActivity : AppCompatActivity() {
         Ajustes.guardarEstado(applicationContext, 0, 0, "")
         Ajustes.ultimoAvisoParada = ""
         Ajustes.cuentaRegistro = nueva
+        Ajustes.reiniciarVida() // la señal de vida de la cuenta anterior no vale para esta
         // Con la copia ya activada (cambio de cuenta por QR sin cerrar sesión), que empiece ya.
         try { if (Ajustes.copiaActiva) Programador.copiarAhora(applicationContext) } catch (t: Throwable) { }
     }

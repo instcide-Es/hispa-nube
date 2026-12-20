@@ -53,7 +53,9 @@ object Sincronizador {
             val elementos = medios.map {
                 Elemento(it.id, it.fechaModMs, it.nombre, it.tamano, Carpetas.origen(it.bucketNombre, it.ruta))
             }
-            return Copiador(api, base, LectorCarrete(ctx, api, porId, parar)).pasada(elementos) { e ->
+            // Cada respuesta de la nube se apunta como «contacto» (la señal de vida de la pantalla).
+            val conLatido = NubeConLatido(api) { Ajustes.marcarContacto() }
+            return Copiador(conLatido, base, LectorCarrete(ctx, api, porId, parar)).pasada(elementos) { e ->
                 if (parar()) throw CancellationException("copia parada")
                 progreso(e)
             }
@@ -116,6 +118,7 @@ object Sincronizador {
                     // subido no se pierde: la próxima pasada sigue por donde iba).
                     if (parar()) throw CancellationException("copia parada")
                     val recibido = api.subidaTrozo(subidaId, offset, buf, n)
+                    Ajustes.marcarContacto()
                     if (recibido != offset + n) return false // descuadre → reabrir
                     offset += n
                 }

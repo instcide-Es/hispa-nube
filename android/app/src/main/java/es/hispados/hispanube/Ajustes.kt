@@ -24,6 +24,11 @@ object Ajustes {
     private const val K_ULT_DETENIDA = "ult_detenida"
     private const val K_AVISO_PARADA = "aviso_parada"
     private const val K_CUENTA_REGISTRO = "cuenta_registro"
+    private const val K_CONTACTO = "ultimo_contacto_ms"
+    private const val K_VIDA = "ultima_vida_ms"
+    private const val K_PARADA_CUANDO = "parada_cuando_ms"
+    private const val K_PARADA_DURACION = "parada_duracion_ms"
+    private const val K_GUIA_HECHOS = "guia_hechos"
 
     private fun p(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -102,6 +107,64 @@ object Ajustes {
     fun ultCopiadas(ctx: Context) = p(ctx).getInt(K_ULT_COPIADAS, 0)
     fun ultPendientes(ctx: Context) = p(ctx).getInt(K_ULT_PENDIENTES, 0)
     fun ultMensaje(ctx: Context) = p(ctx).getString(K_ULT_MENSAJE, "") ?: ""
+
+    // --- Señal de vida (ver Vida) -----------------------------------------------------------
+
+    /** Última vez que la nube CONTESTÓ a la copia de este móvil (0 = nunca). */
+    val ultimoContactoMs: Long
+        get() = p(ctxGlobal).getLong(K_CONTACTO, 0L)
+
+    @Volatile private var contactoApuntado = 0L
+
+    /** Cuántas veces ha contestado la nube desde que arrancó el proceso (para saber si una
+     *  pasada llegó a hablar con ella). */
+    @Volatile var contactos = 0L
+        private set
+
+    /** Apunta que la nube acaba de contestar. Se llama en cada respuesta: escribe como mucho
+     *  una vez cada 5 segundos. */
+    fun marcarContacto(ahoraMs: Long = System.currentTimeMillis()) {
+        contactos++
+        if (ahoraMs - contactoApuntado in 0 until 5000) return
+        contactoApuntado = ahoraMs
+        p(ctxGlobal).edit().putLong(K_CONTACTO, ahoraMs).apply()
+    }
+
+    /** Última vez que la copia se despertó SOLA en segundo plano, hubiera red o no (0 = nunca). */
+    var ultimaVidaMs: Long
+        get() = p(ctxGlobal).getLong(K_VIDA, 0L)
+        set(v) { p(ctxGlobal).edit().putLong(K_VIDA, v).apply() }
+
+    fun marcarVida() { ultimaVidaMs = System.currentTimeMillis() }
+
+    /** La última vez que, al abrir la app, se vio que la copia había estado parada: cuándo se
+     *  vio y cuánto llevaba parada. Sirve para decírselo a la persona en la pantalla principal. */
+    val paradaCuandoMs: Long get() = p(ctxGlobal).getLong(K_PARADA_CUANDO, 0L)
+    val paradaDuracionMs: Long get() = p(ctxGlobal).getLong(K_PARADA_DURACION, 0L)
+
+    fun apuntarParada(cuandoMs: Long, duracionMs: Long) {
+        p(ctxGlobal).edit().putLong(K_PARADA_CUANDO, cuandoMs).putLong(K_PARADA_DURACION, duracionMs).apply()
+    }
+
+    /** Al empezar de cero (activar la copia, otra cuenta): los relojes de antes ya no valen. */
+    fun reiniciarVida() {
+        contactoApuntado = 0L
+        p(ctxGlobal).edit().remove(K_CONTACTO).remove(K_PARADA_CUANDO).remove(K_PARADA_DURACION)
+            .putLong(K_VIDA, System.currentTimeMillis()).apply()
+    }
+
+    // --- Guía de ajustes del fabricante (ver Fabricante) -------------------------------------
+
+    /** Pasos de la guía que la persona ha dicho que ya hizo (por su clave). */
+    var guiaHechos: Set<String>
+        get() = HashSet(p(ctxGlobal).getStringSet(K_GUIA_HECHOS, emptySet()) ?: emptySet())
+        set(v) { p(ctxGlobal).edit().putStringSet(K_GUIA_HECHOS, HashSet(v)).apply() }
+
+    fun guiaMarcar(clave: String, hecho: Boolean) {
+        val s = guiaHechos.toMutableSet()
+        if (hecho) s.add(clave) else s.remove(clave)
+        guiaHechos = s
+    }
 
     // Contexto de aplicación (lo fija App.onCreate) para no tener que pasarlo en cada getter.
     lateinit var ctxGlobal: Context

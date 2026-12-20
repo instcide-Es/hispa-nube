@@ -5,15 +5,19 @@ package es.hispados.hispanube
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
@@ -27,10 +31,14 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Pantalla principal: SOLO el ESTADO de la copia (copiadas / pendientes) y los botones para
- * activarla y para quitarle a la app el ahorro de batería. No muestra fotos: para ver las fotos
+ * Pantalla principal: SOLO el ESTADO de la copia (copiadas / pendientes, y su señal de vida:
+ * «Activa · Última copia: hace X»), los botones para activarla y la guía de ajustes del móvil
+ * para que no la pare (batería y, según la marca, Inicio automático). No muestra fotos: para ver las fotos
  * está la web (botón «Ver mis fotos en la nube»). Así nunca se confunde el teléfono con la nube.
  */
 class MainActivity : AppCompatActivity() {
@@ -41,8 +49,29 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tPendientes: TextView
     private lateinit var tMensaje: TextView
     private lateinit var bCopia: Button
-    private lateinit var tBateria: TextView
-    private lateinit var bBateria: Button
+    private lateinit var tVida: TextView
+    private lateinit var tParada: TextView
+    private lateinit var tAvisoRojo: TextView
+    private lateinit var vGuia: LinearLayout
+    private lateinit var tGuiaTexto: TextView
+    private lateinit var lGuiaPasos: LinearLayout
+    private lateinit var tGuiaConsejo: TextView
+    private lateinit var bGuiaRepasar: Button
+
+    /** Paso de la guía cuya pantalla de ajustes se acaba de abrir (al volver se pregunta). */
+    private var pasoAbierto: PasoGuia? = null
+
+    /** Con todo hecho la guía se recoge; «Repasar los pasos» la vuelve a desplegar. */
+    private var guiaDesplegada = false
+
+    /** Mientras la pantalla está a la vista, la señal de vida se repinta sola («hace X»). */
+    private val mano = Handler(Looper.getMainLooper())
+    private val repintarVida = object : Runnable {
+        override fun run() {
+            try { pintarVida() } catch (t: Throwable) { }
+            mano.postDelayed(this, 30000L)
+        }
+    }
 
     /** Lo que se quería hacer cuando hubo que pararse a pedir un permiso. */
     private var trasPermisos: (() -> Unit)? = null
@@ -96,7 +125,8 @@ class MainActivity : AppCompatActivity() {
             val accion = trasPermisos
             trasPermisos = null
             when {
-                res.isNotEmpty() && res.values.all { it } -> if (accion != null) conPermisos(accion)
+                res.isNotEmpty() && res.values.all { it } ->
+                    if (accion != null) conPermisos(accion) else alVolver()
                 !tienePermisoFotos() -> tMensaje.text = getString(R.string.estado_sin_permiso)
                 !tienePermisoAvisos() -> {
                     tMensaje.text = getString(R.string.mensaje_sin_avisos)
@@ -117,6 +147,9 @@ class MainActivity : AppCompatActivity() {
     /** Ya se preguntó por los avisos en esta pantalla (para no saltar a Ajustes a la primera). */
     private var avisosPreguntados = false
 
+    /** Con la copia activa y sin permiso de avisos, se pide solo UNA vez al abrir la pantalla. */
+    private var avisosPedidosAlAbrir = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -126,8 +159,20 @@ class MainActivity : AppCompatActivity() {
         tPendientes = findViewById(R.id.pendientes)
         tMensaje = findViewById(R.id.mensaje)
         bCopia = findViewById(R.id.boton_copia)
-        tBateria = findViewById(R.id.bateria_texto)
-        bBateria = findViewById(R.id.boton_bateria)
+        tVida = findViewById(R.id.vida)
+        tParada = findViewById(R.id.parada)
+        tAvisoRojo = findViewById(R.id.aviso_rojo)
+        vGuia = findViewById(R.id.guia)
+        tGuiaTexto = findViewById(R.id.guia_texto)
+        lGuiaPasos = findViewById(R.id.guia_pasos)
+        tGuiaConsejo = findViewById(R.id.guia_consejo)
+        bGuiaRepasar = findViewById(R.id.guia_repasar)
+
+        // Solo en compilaciones de depuración: «--es fabricante xiaomi» al abrir la pantalla
+        // enseña la guía de esa marca, para poder probarla en un emulador.
+        if (BuildConfig.DEBUG) {
+            intent?.getStringExtra("fabricante")?.let { GuiaAjustes.marcaFingida = Fabricante.detectar(it, "") }
+        }
 
         bCopia.setOnClickListener {
             val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
@@ -142,7 +187,8 @@ class MainActivity : AppCompatActivity() {
                 conPermisos { copiarAhora() }
             } else irAjustes()
         }
-        bBateria.setOnClickListener { pedirExencionBateria() }
+        tAvisoRojo.setOnClickListener { GuiaAjustes.pedirExencionBateria(this) }
+        bGuiaRepasar.setOnClickListener { guiaDesplegada = true; pintarGuia() }
         findViewById<Button>(R.id.boton_ajustes).setOnClickListener { irAjustes() }
         findViewById<Button>(R.id.boton_nube).setOnClickListener {
             startActivity(Intent(this, NubeActivity::class.java))
@@ -153,8 +199,45 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        refrescar()
+        alVolver()
         revisarBorradosWeb()
+        mano.removeCallbacks(repintarVida)
+        mano.postDelayed(repintarVida, 30000L)
+    }
+
+    override fun onPause() {
+        mano.removeCallbacks(repintarVida)
+        super.onPause()
+    }
+
+    /**
+     * Cada vez que la pantalla vuelve a estar a la vista: se mira si la copia había estado parada
+     * en segundo plano, se vuelve a levantar el servicio de copia (con una pasada), se pregunta
+     * por el paso de la guía que se acababa de abrir y se repinta todo.
+     */
+    private fun alVolver() {
+        try {
+            val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+            if (sesion && Ajustes.copiaActiva) {
+                val ahora = System.currentTimeMillis()
+                val parada = Vida.parada(ahora, Ajustes.ultimaVidaMs, SystemClock.elapsedRealtime())
+                if (parada > 0L) Ajustes.apuntarParada(ahora, parada)
+                Ajustes.marcarVida()
+                if (tienePermisoFotos()) {
+                    // El servicio en primer plano necesita poder enseñar su aviso (Android 13+).
+                    if (!tienePermisoAvisos() && !avisosPedidosAlAbrir && trasPermisos == null) {
+                        avisosPedidosAlAbrir = true
+                        pedirPermisos.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                    }
+                    Programador.programarAlarma(applicationContext)
+                    Programador.copiarAhora(applicationContext)
+                }
+            }
+        } catch (t: Throwable) {
+            // Nunca tumbar la pantalla por esto.
+        }
+        preguntarPasoAbierto()
+        refrescar()
     }
 
     /**
@@ -248,6 +331,7 @@ class MainActivity : AppCompatActivity() {
             !Ajustes.copiaActiva -> getString(R.string.estado_pausa)
             !tienePermisoAvisos() -> getString(R.string.estado_sin_avisos)
             Ajustes.ultDetenida(this) -> getString(R.string.estado_detenida)
+            sinContacto() -> getString(R.string.estado_sin_contacto)
             Ajustes.ultPendientes(this) == 0 -> getString(R.string.estado_todo_guardado)
             else -> getString(R.string.estado_copiando)
         }
@@ -261,14 +345,8 @@ class MainActivity : AppCompatActivity() {
         val m = Ajustes.ultMensaje(this)
         if (m.isNotBlank()) tMensaje.text = m
 
-        // Tarjeta de batería
-        if (bateriaExenta()) {
-            tBateria.text = getString(R.string.bateria_ok)
-            bBateria.visibility = Button.GONE
-        } else {
-            tBateria.text = getString(R.string.bateria_aviso) + "\n\n" + getString(R.string.bateria_texto)
-            bBateria.visibility = Button.VISIBLE
-        }
+        pintarVida()
+        pintarGuia()
 
         // Recuento rápido en segundo plano (sin subir nada) para enseñar pendientes al instante.
         if (sesion && tienePermisoFotos()) {
@@ -282,6 +360,166 @@ class MainActivity : AppCompatActivity() {
                     tPendientes.text = "Pendientes: " + (n - copiadas - fallidas).coerceAtLeast(0)
                 }
             }
+        }
+    }
+
+    // --- Señal de vida ----------------------------------------------------------------------
+
+    /** Hay red, pero la copia lleva demasiado sin que la nube le conteste. */
+    private fun sinContacto(): Boolean =
+        Vida.pulso(System.currentTimeMillis(), Ajustes.ultimoContactoMs, Red.sirve(this)) == Pulso.SIN_CONTACTO
+
+    /** «● Activa · Última copia: hace X» en verde, o en rojo si lleva demasiado sin contacto. */
+    private fun pintarVida() {
+        val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+        if (!sesion || !Ajustes.copiaActiva) {
+            tVida.visibility = View.GONE
+            tParada.visibility = View.GONE
+            return
+        }
+        val ahora = System.currentTimeMillis()
+        val contacto = Ajustes.ultimoContactoMs
+        val hace = if (contacto > 0L) Vida.haceCuanto(ahora, contacto) else ""
+        val wifi = Ajustes.soloWifi
+        val (texto, color) = when (Vida.pulso(ahora, contacto, Red.sirve(this))) {
+            Pulso.ACTIVA -> getString(R.string.vida_activa, hace) to VERDE
+            Pulso.SIN_DATOS -> getString(R.string.vida_sin_datos) to GRIS
+            Pulso.SIN_CONTACTO -> getString(R.string.vida_sin_contacto, hace) to ROJO
+            Pulso.ESPERANDO_RED -> when {
+                contacto <= 0L -> getString(if (wifi) R.string.vida_esperando_wifi_nunca else R.string.vida_esperando_red_nunca)
+                wifi -> getString(R.string.vida_esperando_wifi, hace)
+                else -> getString(R.string.vida_esperando_red, hace)
+            } to AMBAR
+        }
+        tVida.text = texto
+        tVida.setTextColor(color)
+        tVida.visibility = View.VISIBLE
+
+        // Si al abrir la app se vio que la copia había estado parada, se dice durante un día.
+        val cuando = Ajustes.paradaCuandoMs
+        if (cuando > 0L && ahora - cuando in 0 until 24L * 60 * 60 * 1000) {
+            tParada.text = getString(
+                R.string.vida_parada, Vida.duracion(Ajustes.paradaDuracionMs),
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(cuando))
+            )
+            tParada.visibility = View.VISIBLE
+        } else {
+            tParada.visibility = View.GONE
+        }
+    }
+
+    // --- Guía de ajustes del móvil ------------------------------------------------------------
+
+    /**
+     * La tarjeta «Para que la copia no se pare»: el paso de la batería de Android (para todos; el
+     * sistema dice si está hecho) y los pasos propios de la marca del móvil (Inicio automático,
+     * ahorro de batería…), que solo puede confirmar la persona. Con todo hecho, se recoge.
+     */
+    private fun pintarGuia() {
+        val marca = GuiaAjustes.marca()
+        val pasos = Fabricante.pasos(marca)
+        val exenta = GuiaAjustes.bateriaExenta(this)
+        tAvisoRojo.visibility = if (exenta) View.GONE else View.VISIBLE
+
+        // En MIUI, si el sistema deja saber cómo está el Inicio automático, manda el sistema.
+        val autoinicio = if (marca == Marca.XIAOMI) GuiaAjustes.autoinicioMiui(this) else null
+        if (autoinicio != null) Ajustes.guiaMarcar(Fabricante.PASO_AUTOINICIO, autoinicio)
+        val hechos = Ajustes.guiaHechos
+        val todo = exenta && pasos.all { it.clave in hechos }
+
+        vGuia.setBackgroundColor(Color.parseColor(if (todo) "#E6F4EA" else "#FFF3CD"))
+        lGuiaPasos.removeAllViews()
+        if (todo && !guiaDesplegada) {
+            tGuiaTexto.text = getString(R.string.guia_todo_hecho)
+            tGuiaConsejo.visibility = View.GONE
+            bGuiaRepasar.visibility = View.VISIBLE
+            return
+        }
+        bGuiaRepasar.visibility = View.GONE
+        tGuiaTexto.text = when {
+            marca == Marca.OTRA -> getString(R.string.guia_texto_generico)
+            marca == Marca.SAMSUNG -> getString(R.string.guia_texto_samsung)
+            else -> getString(R.string.guia_texto_marca, Fabricante.nombre(marca))
+        }
+
+        ponerPaso(
+            1, getString(R.string.guia_bateria_boton), getString(R.string.guia_bateria_explicacion),
+            getString(if (exenta) R.string.guia_bateria_hecho else R.string.guia_bateria_falta),
+            if (exenta) VERDE else ROJO, "paso_bateria"
+        ) { GuiaAjustes.pedirExencionBateria(this) }
+
+        pasos.forEachIndexed { i, paso ->
+            val hecho = paso.clave in hechos
+            val sabido = paso.clave == Fabricante.PASO_AUTOINICIO && autoinicio != null
+            val estado = when {
+                hecho && sabido -> getString(R.string.guia_paso_hecho)
+                hecho -> getString(R.string.guia_paso_hecho_tu)
+                sabido -> getString(R.string.guia_paso_falta)
+                else -> getString(R.string.guia_paso_pendiente)
+            }
+            val color = when { hecho -> VERDE; sabido -> ROJO; else -> AMBAR }
+            ponerPaso(i + 2, paso.boton, paso.explicacion, estado, color, "paso_" + paso.clave) {
+                pasoAbierto = paso
+                if (!GuiaAjustes.abrirPaso(this, paso)) {
+                    Toast.makeText(this, getString(R.string.guia_repliegue, paso.explicacion), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        val consejo = Fabricante.consejo(marca)
+        tGuiaConsejo.text = consejo
+        tGuiaConsejo.visibility = if (consejo.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** Un paso de la guía: botón numerado, qué hay que hacer y cómo está. */
+    private fun ponerPaso(
+        n: Int, boton: String, explicacion: String, estado: String, color: Int, marca: String,
+        alPulsar: () -> Unit
+    ) {
+        val ancho = LinearLayout.LayoutParams.MATCH_PARENT
+        val alto = LinearLayout.LayoutParams.WRAP_CONTENT
+        val margen = (12 * resources.displayMetrics.density).toInt()
+        val b = com.google.android.material.button.MaterialButton(this).apply {
+            text = "$n. $boton"
+            textSize = 18f
+            isAllCaps = false
+            tag = marca
+            contentDescription = "$n. $boton"
+            setOnClickListener { alPulsar() }
+        }
+        lGuiaPasos.addView(b, LinearLayout.LayoutParams(ancho, alto).apply { topMargin = margen })
+        lGuiaPasos.addView(TextView(this).apply {
+            text = explicacion
+            textSize = 15f
+            setTextColor(Color.parseColor("#3D3200"))
+        }, LinearLayout.LayoutParams(ancho, alto))
+        lGuiaPasos.addView(TextView(this).apply {
+            text = estado
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(color)
+        }, LinearLayout.LayoutParams(ancho, alto))
+    }
+
+    /**
+     * Al volver de una pantalla de ajustes del fabricante se pregunta si ya quedó hecho, y se
+     * guarda (el móvil no deja saberlo). En MIUI, si el sistema lo dice, no hace falta preguntar.
+     */
+    private fun preguntarPasoAbierto() {
+        val paso = pasoAbierto ?: return
+        pasoAbierto = null
+        if (paso.clave == Fabricante.PASO_AUTOINICIO && GuiaAjustes.marca() == Marca.XIAOMI &&
+            GuiaAjustes.autoinicioMiui(this) != null
+        ) return
+        try {
+            AlertDialog.Builder(this)
+                .setTitle(paso.boton)
+                .setMessage(paso.pregunta)
+                .setPositiveButton(R.string.guia_si) { _, _ -> Ajustes.guiaMarcar(paso.clave, true); pintarGuia() }
+                .setNegativeButton(R.string.guia_no) { _, _ -> Ajustes.guiaMarcar(paso.clave, false); pintarGuia() }
+                .show()
+        } catch (t: Throwable) {
+            // sin diálogo: el paso se queda como estaba
         }
     }
 
@@ -310,6 +548,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        // La pasada que hace el servicio fijo (lo normal): su avance en vivo y, al acabar, cómo queda.
+        Avance.vivo.observe(this) { e ->
+            if (e != null) {
+                tCopiadas.text = "Copiadas: " + e.copiadas
+                tPendientes.text = "Pendientes: " + e.pendientes
+                if (e.mensaje.isNotBlank()) tMensaje.text = e.mensaje
+                if (e.pendientes > 0) tEstado.text = getString(R.string.estado_copiando)
+            } else {
+                refrescar()
+            }
+        }
+        // La pasada que hace WorkManager (el respaldo).
         WorkManager.getInstance(this)
             .getWorkInfosForUniqueWorkLiveData(SyncWorker.TRABAJO_AHORA).observe(this) { obs(it) }
         WorkManager.getInstance(this)
@@ -355,6 +605,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun activarCopia() {
         Ajustes.copiaActiva = true
+        Ajustes.reiniciarVida() // los relojes de una copia anterior ya no valen
         Programador.programar(this)
         Programador.copiarAhora(this)
         tMensaje.text = "Copia activada. Buscando fotos…"
@@ -398,23 +649,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun bateriaExenta(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(packageName)
-    }
-
-    private fun pedirExencionBateria() {
-        try {
-            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:$packageName"))
-            startActivity(i)
-        } catch (e: Exception) {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
-    }
-
     companion object {
         /** Cuántas fotos se proponen a la vez en un diálogo de borrado (el resto, en el siguiente). */
         const val LOTE_BORRADO = 300
+
+        private val VERDE = Color.parseColor("#2E7D32")
+        private val ROJO = Color.parseColor("#C62828")
+        private val AMBAR = Color.parseColor("#8A5A00")
+        private val GRIS = Color.parseColor("#51607A")
     }
 }

@@ -19,6 +19,15 @@
             android:textSize="26sp" android:textStyle="bold" android:textColor="#1D3557"
             android:paddingBottom="12dp" />
 
+        <!-- AVISO EN ROJO: el ahorro de batería de Android puede parar la copia. Se toca y se arregla. -->
+        <TextView android:id="@+id/aviso_rojo"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/aviso_rojo_bateria"
+            android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF"
+            android:background="#C62828" android:padding="16dp"
+            android:layout_marginBottom="12dp" android:visibility="gone"
+            android:clickable="true" android:focusable="true" />
+
         <!-- Tarjeta de estado -->
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -28,6 +37,16 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="Copia en pausa" android:textSize="30sp" android:textStyle="bold"
                 android:textColor="#1D3557" />
+            <!-- Señal de vida: «Activa · Última copia: hace X» (verde) o sin contacto (rojo). -->
+            <TextView android:id="@+id/vida"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="" android:textSize="18sp" android:textStyle="bold"
+                android:paddingTop="8dp" android:visibility="gone" />
+            <!-- La copia estuvo parada en segundo plano (el móvil la cortó). -->
+            <TextView android:id="@+id/parada"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="" android:textSize="16sp" android:textColor="#C62828"
+                android:paddingTop="6dp" android:visibility="gone" />
             <TextView android:id="@+id/copiadas"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="Copiadas: 0" android:textSize="22sp" android:paddingTop="12dp" />
@@ -49,18 +68,31 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Copiar ahora" android:textSize="18sp" android:layout_marginTop="8dp" />
 
-        <!-- Tarjeta de batería -->
-        <LinearLayout
+        <!-- Guía de ajustes del móvil para que la copia no se pare (batería y, según la marca,
+             Inicio automático y ahorro propio del fabricante). Los pasos los pone MainActivity. -->
+        <LinearLayout android:id="@+id/guia"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="#FFF3CD"
             android:padding="18dp" android:layout_marginTop="20dp">
-            <TextView android:id="@+id/bateria_texto"
+            <TextView android:id="@+id/guia_titulo"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="" android:textSize="18sp" android:textColor="#5B4A00" />
-            <Button android:id="@+id/boton_bateria"
+                android:text="@string/guia_titulo" android:textSize="20sp" android:textStyle="bold"
+                android:textColor="#3D3200" />
+            <TextView android:id="@+id/guia_texto"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="Dejar que la copia funcione siempre" android:textSize="18sp"
-                android:layout_marginTop="12dp" />
+                android:text="" android:textSize="17sp" android:textColor="#3D3200"
+                android:paddingTop="6dp" />
+            <LinearLayout android:id="@+id/guia_pasos"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+            <TextView android:id="@+id/guia_consejo"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="" android:textSize="15sp" android:textColor="#3D3200"
+                android:paddingTop="10dp" android:visibility="gone" />
+            <Button android:id="@+id/guia_repasar"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/guia_repasar" android:textSize="16sp"
+                android:layout_marginTop="8dp" android:visibility="gone" />
         </LinearLayout>
 
         <View android:layout_width="match_parent" android:layout_height="1dp"

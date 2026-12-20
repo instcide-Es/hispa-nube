@@ -5,9 +5,7 @@ package es.hispados.hispanube
 
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -21,10 +19,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
- * Worker que hace la copia en SEGUNDO PLANO de verdad: WorkManager lo arranca aunque el móvil
- * esté en reposo, y aquí lo convertimos en un «servicio en primer plano» con aviso persistente
- * (lo que mantiene viva la subida). Si se corta la red, devuelve «reintentar» y WorkManager lo
- * vuelve a lanzar más tarde.
+ * El RESPALDO de la copia. Quien copia normalmente es el servicio fijo (CopiaService); este
+ * trabajo lo arranca WorkManager cada 15 minutos (y cuando el servicio no pudo arrancar) y hace
+ * dos cosas: si puede, vuelve a levantar el servicio y le deja la copia a él; si Android no deja
+ * levantarlo en ese momento, copia él mismo, intentando ponerse en primer plano con su aviso. Si
+ * se corta la red, devuelve «reintentar» y WorkManager lo vuelve a lanzar más tarde.
  */
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
@@ -32,6 +31,15 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         crearForegroundInfo("Preparando la copia…")
 
     override suspend fun doWork(): Result {
+        try {
+            // El trabajo se ha despertado solo: la copia sigue viva en segundo plano.
+            Ajustes.marcarVida()
+            if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext) &&
+                CopiaService.arrancar(applicationContext, pasada = true)
+            ) return Result.success() // copia el servicio fijo
+        } catch (t: Throwable) {
+            // sin servicio: se copia aquí
+        }
         return try {
             // Servicio en primer plano con su aviso. Si Android no deja ponerlo ahora (p. ej. la
             // app está en segundo plano sin la exención de batería), se copia igualmente: es
@@ -58,7 +66,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 applicationContext, estado.copiadas, estado.pendientes, estado.mensaje,
                 estado.fallidas, estado.detenida
             )
-            avisarParada(estado)
+            Avisos.avisarParada(applicationContext, estado)
             // Si se paró por algo que tiene que arreglar la persona (volver a entrar, sin espacio),
             // insistir enseguida no sirve: la copia periódica lo vuelve a intentar más tarde.
             Result.success()
@@ -92,39 +100,6 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
     }
 
-    /**
-     * Si la copia se ha parado por algo que solo puede arreglar la persona, se le dice con un
-     * aviso normal (no se queda callada reintentando). Una vez por motivo, no en cada pasada.
-     */
-    private fun avisarParada(estado: EstadoCopia) {
-        try {
-            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (!estado.detenida) {
-                nm.cancel(NOTIF_PARADA_ID)
-                Ajustes.ultimoAvisoParada = ""
-                return
-            }
-            if (Ajustes.ultimoAvisoParada == estado.mensaje) return
-            val abrir = PendingIntent.getActivity(
-                applicationContext, 0,
-                Intent(applicationContext, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notif = NotificationCompat.Builder(applicationContext, CANAL)
-                .setContentTitle("Hispa Nube: la copia se ha parado")
-                .setContentText(estado.mensaje)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(estado.mensaje))
-                .setSmallIcon(R.drawable.ic_nube)
-                .setContentIntent(abrir)
-                .setAutoCancel(true)
-                .build()
-            nm.notify(NOTIF_PARADA_ID, notif)
-            Ajustes.ultimoAvisoParada = estado.mensaje
-        } catch (t: Throwable) {
-            // El aviso es una ayuda: si no se puede poner, la pantalla de la app lo dice igual.
-        }
-    }
-
     private fun crearForegroundInfo(texto: String): ForegroundInfo {
         val notif = construirNotif(texto)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -154,9 +129,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     }
 
     companion object {
-        const val CANAL = "copia"
-        const val NOTIF_ID = 4201
-        const val NOTIF_PARADA_ID = 4202
+        const val CANAL = Avisos.CANAL
+        const val NOTIF_ID = Avisos.NOTIF_ID
         const val TRABAJO_PERIODICO = "hispa_nube_copia_periodica"
         const val TRABAJO_AHORA = "hispa_nube_copia_ahora"
     }

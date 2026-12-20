@@ -8,8 +8,15 @@ GPL-2.0 o posterior).
 
 - **Entrar** en tu nube con usuario y contraseña; el token se guarda **cifrado** en el móvil
   (almacén de claves de Android).
-- **Copia automática** en segundo plano con WorkManager + servicio en primer plano y aviso
-  persistente; pide la **exención del ahorro de batería** para que Android no la duerma.
+- **Copia automática** en segundo plano con un **servicio fijo** (en primer plano, con un aviso
+  permanente, discreto y sin sonido: «Hispa Nube: copia de seguridad activa») que **sigue vivo
+  aunque se cierre o se deslice la app**, como hacen Nextcloud o Syncthing. Ver más abajo
+  «Cómo aguanta la copia en segundo plano».
+- **Guía de ajustes del móvil**: en Xiaomi, Huawei, Oppo, Vivo, OnePlus y Samsung la pantalla
+  principal enseña los pasos (Inicio automático, batería sin restricciones) con botones que abren
+  la pantalla exacta; y un **aviso en rojo** si la app no está libre del ahorro de batería.
+- **Señal de vida**: «● Activa · Última copia: hace X» en verde, o en rojo si la copia lleva más
+  de una hora sin que la nube le conteste. Si el móvil la tuvo parada, lo dice al abrir la app.
 - **Subida reanudable** por trozos con **dedupe por sha256**: no vuelve a subir lo que la nube ya
   tiene (ni aunque se reinstale la app) y, si se corta la red, continúa donde iba.
 - **Pantalla de estado** clara: copiadas / pendientes. La app **solo copia**; para **ver** las
@@ -40,6 +47,31 @@ GPL-2.0 o posterior).
   no hizo la app, Android **pide confirmación** con su propio diálogo (Android 11+); si dices que
   no, no pasa nada y no se insiste. La nube es el hogar de la foto; el teléfono, el aparato de
   captura.
+
+## Cómo aguanta la copia en segundo plano
+
+Quien copia es `CopiaService`, un servicio en primer plano (tipo `specialUse`; `dataSync` tiene
+desde Android 15 un tope de 6 horas al día y no puede arrancar al encender el móvil). Mientras
+vive, copia:
+
+- cada 15 minutos (su turno y, por si el móvil duerme, una **alarma** que lo despierta);
+- en cuanto entra una foto o un vídeo nuevo (vigila el carrete);
+- en cuanto vuelve la red, y con reintentos al minuto, a los 2 y a los 4 si la nube no contesta.
+
+Y si Android lo mata, lo vuelven a levantar: `START_STICKY`, la alarma, el **arranque del móvil**,
+la **actualización de la app**, los trabajos de **WorkManager** (el periódico y el vigía del
+carrete, que además saben copiar solos si el servicio no puede arrancar) y abrir la app.
+
+**Lo que ningún código puede garantizar.** En Xiaomi/MIUI (y, en distinta medida, en Huawei, Oppo,
+Vivo, OnePlus y Samsung) el fabricante cierra el proceso entero y además impide que alarmas,
+trabajos o el arranque lo vuelvan a levantar, salvo que la persona active a mano el **Inicio
+automático** y deje la batería de la app **sin restricciones**. Por eso la app lleva la guía: no
+fuerza nada, abre la pantalla correcta y explica qué tocar. El estado de la batería de Android lo
+dice el sistema; el del Inicio automático, no (en MIUI se intenta leer; si no se puede, vale lo que
+confirme la persona).
+
+Para probar la guía de otra marca en un emulador (solo compilaciones de depuración):
+`adb shell am start -n es.hispados.hispanube/.MainActivity --es fabricante xiaomi`.
 
 ## Compilar
 
@@ -80,9 +112,14 @@ El `local.properties` (con `sdk.dir`) y las carpetas `build/` y `.gradle/` **no*
    todas) y, si quieres, **solo Wi-Fi**. Pulsa **Guardar**.
 2. En la pantalla principal pulsa **Activar la copia automática** y concede el permiso para ver
    las fotos (y los avisos).
-3. **MUY IMPORTANTE**: pulsa **«Dejar que la copia funcione siempre»** y elige **Permitir**. Sin
-   esto, Android duerme la app y la copia se para (es lo que fallaba en otras nubes).
-4. Listo: verás «Copiadas X, Pendientes Y». Para ver las fotos, **«Ver mis fotos en la nube»**.
+3. **MUY IMPORTANTE**: en la tarjeta **«Para que la copia no se pare»** pulsa **«1. Quitar la
+   restricción de batería»** y elige **Permitir**. Mientras falte, la pantalla lo avisa en rojo.
+   En un **Xiaomi** (y otras marcas que cierran las apps) salen dos pasos más: **«2. Activar el
+   Inicio automático»** (enciende el interruptor de Hispa Nube) y **«3. Ahorro de batería: Sin
+   restricciones»**. Sin esos pasos el móvil para la copia al cerrar la app, haga lo que haga la app.
+4. Listo: verás «● Activa · Última copia: hace X», «Copiadas X, Pendientes Y» y, en la barra de
+   avisos, el aviso fijo «Hispa Nube: copia de seguridad activa». Para ver las fotos, **«Ver mis
+   fotos en la nube»**.
 
 ## Licencia
 

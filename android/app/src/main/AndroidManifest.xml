@@ -17,12 +17,24 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- Aviso persistente mientras copia -->
+    <!-- Aviso fijo del servicio de copia (en Android 13+ hay que pedírselo a la persona) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Servicio en primer plano (copia fiable en segundo plano) -->
+    <!--
+        Servicio en primer plano. El servicio FIJO de la copia (CopiaService) es de tipo
+        «specialUse»: tiene que vivir siempre, y el tipo «dataSync» desde Android 15 tiene un tope
+        de 6 horas al día y no se puede arrancar al encender el móvil. «dataSync» queda solo para
+        el trabajo de respaldo de WorkManager, que es corto.
+    -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- La alarma que despierta la copia cada 15 minutos aunque el móvil esté en reposo -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- Que el móvil no se duerma a mitad de una subida -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Pedir que el móvil NO duerma la app (exención del ahorro de batería) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -71,13 +83,32 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
-        <!-- Al actualizar la app o encender el móvil, la copia sigue sola (sin abrir la app). -->
+        <!--
+            El servicio FIJO de la copia: en primer plano, con su aviso discreto, sigue vivo aunque
+            se cierre o se deslice la app (stopWithTask=false) y Android lo vuelve a levantar si lo
+            mata (START_STICKY). Desde Android 14 un servicio «specialUse» tiene que decir para qué es.
+        -->
+        <service
+            android:name=".CopiaService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Copia de seguridad continua de las fotos y vídeos del móvil a la nube propia del usuario: vigila el carrete y sube lo nuevo en cuanto aparece." />
+        </service>
+
+        <!--
+            Al actualizar la app o encender el móvil, la copia sigue sola (sin abrir la app); y
+            cada 15 minutos la alarma de la copia (acción propia, enviada por AlarmManager).
+        -->
         <receiver
             android:name=".ArranqueReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 

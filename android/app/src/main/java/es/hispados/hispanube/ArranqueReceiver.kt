@@ -8,22 +8,34 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Al ACTUALIZAR la app o al encender el móvil, la copia sigue sola: se vuelve a programar y se
- * lanza una pasada, sin que nadie tenga que abrir la app. (Al actualizar, Android cierra la app;
- * sin esto la copia no volvía hasta su siguiente turno o, en algunos móviles, hasta abrirla.)
+ * Lo que vuelve a levantar la copia sin que nadie abra la app:
+ *  - al ACTUALIZAR la app o al ENCENDER el móvil (Android cierra la app en los dos casos);
+ *  - cada 15 minutos, la ALARMA de la copia (ver Programador.programarAlarma), que además
+ *    despierta al móvil si está en reposo.
+ * En los tres casos se arranca el servicio fijo y se pide una pasada.
  */
 class ArranqueReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent?) {
         val accion = intent?.action ?: return
-        if (accion != Intent.ACTION_MY_PACKAGE_REPLACED && accion != Intent.ACTION_BOOT_COMPLETED) return
+        if (accion !in ACCIONES) return
         try {
             val app = ctx.applicationContext
             if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(app)) {
-                Programador.programar(app)
+                Ajustes.marcarVida()
+                if (accion == ACCION_LATIDO) Programador.programarAlarma(app) else Programador.programar(app)
                 Programador.copiarAhora(app)
             }
         } catch (t: Throwable) {
             // Nunca cerrar la app por esto: queda la copia periódica ya programada.
         }
+    }
+
+    companion object {
+        /** La alarma de la copia. */
+        const val ACCION_LATIDO = "es.hispados.hispanube.LATIDO"
+        private val ACCIONES = setOf(
+            Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON", ACCION_LATIDO
+        )
     }
 }

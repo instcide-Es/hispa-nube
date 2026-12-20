@@ -4,9 +4,6 @@
 package es.hispados.hispanube
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
 
 class App : Application() {
     override fun onCreate() {
@@ -16,14 +13,7 @@ class App : Application() {
         // Todo lo del arranque va blindado: pase lo que pase (canal, WorkManager…), la app NUNCA
         // debe cerrarse al abrir. Si algo falla, se ignora y la pantalla de inicio sale igual.
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val nm = getSystemService(NotificationManager::class.java)
-                val canal = NotificationChannel(
-                    SyncWorker.CANAL, getString(R.string.canal_copia_nombre),
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply { description = getString(R.string.canal_copia_desc) }
-                nm.createNotificationChannel(canal)
-            }
+            Avisos.crearCanales(this)
             // Al actualizar desde una versión que no apuntaba de qué cuenta es el registro de lo ya
             // copiado: es de la cuenta con la que se está dentro ahora mismo (no se olvida nada).
             if (Ajustes.cuentaRegistro.isBlank() && AlmacenSeguro.haySesion(applicationContext)) {
@@ -32,7 +22,9 @@ class App : Application() {
             }
             // Sin carpetas elegidas no hay nada que poner al día: vacío ya significa «todas».
             if (!Ajustes.carpetasAlDia && Ajustes.buckets.isEmpty()) Ajustes.carpetasAlDia = true
-            // Si la copia estaba activada y hay sesión, reprogramarla al arrancar la app.
+            // Si la copia estaba activada y hay sesión, al arrancar el proceso (lo abra la persona,
+            // una alarma, un trabajo o el propio Android al revivir el servicio) se vuelve a
+            // programar todo y se levanta el servicio fijo.
             if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
                 Programador.programar(applicationContext)
             }

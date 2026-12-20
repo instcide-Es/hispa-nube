@@ -4,7 +4,16 @@
     <string name="nube_titulo">Ver en la nube</string>
 
     <string name="canal_copia_nombre">Copia de fotos</string>
-    <string name="canal_copia_desc">Aviso mientras se copian las fotos a la nube</string>
+    <string name="canal_copia_desc">Avisos de la copia: si se para, si falta espacio…</string>
+    <string name="canal_fijo_nombre">Copia activa (aviso fijo)</string>
+    <string name="canal_fijo_desc">El aviso fijo y silencioso que mantiene viva la copia de seguridad</string>
+
+    <!-- Aviso fijo y discreto del servicio de copia. -->
+    <string name="aviso_fijo_titulo">Hispa Nube: copia de seguridad activa</string>
+    <string name="aviso_fijo_reposo">Vigilando tus fotos nuevas</string>
+    <string name="aviso_fijo_ultima">Última copia: %1$s · Vigilando tus fotos nuevas</string>
+    <string name="aviso_fijo_sin_wifi">Esperando al Wi-Fi para copiar</string>
+    <string name="aviso_fijo_sin_red">Esperando conexión para copiar</string>
 
     <!-- Saludo cálido en la pantalla de inicio. %1$s es el nombre de la persona. -->
     <string name="saludo">Hola, %1$s</string>
@@ -17,12 +26,41 @@
     <string name="estado_sin_permiso">Dale permiso para ver tus fotos y así poder guardarlas</string>
     <string name="estado_sin_avisos">Permite los avisos para que la copia pueda trabajar</string>
     <string name="mensaje_sin_avisos">La copia necesita poder enseñar su aviso mientras trabaja. Pulsa otra vez el botón y permite los avisos de Hispa Nube.</string>
+    <string name="estado_sin_contacto">La copia no está llegando a tu nube</string>
     <string name="estado_detenida">Tu copia se ha parado; échale un vistazo</string>
 
-    <string name="bateria_aviso">IMPORTANTE para que la copia no se pare</string>
-    <string name="bateria_texto">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, pulsa el botón de abajo y elige «Permitir».</string>
-    <string name="bateria_boton">Dejar que la copia funcione siempre</string>
-    <string name="bateria_ok">La copia puede funcionar siempre (batería permitida).</string>
+    <!-- Señal de vida de la copia en la pantalla principal. %1$s = «hace 5 minutos». -->
+    <string name="vida_activa">● Activa · Última copia: %1$s</string>
+    <string name="vida_sin_datos">● Todavía no se ha hecho ninguna copia</string>
+    <string name="vida_esperando_wifi">● Esperando al Wi-Fi · Última copia: %1$s</string>
+    <string name="vida_esperando_wifi_nunca">● Esperando al Wi-Fi para la primera copia</string>
+    <string name="vida_esperando_red">● Esperando conexión · Última copia: %1$s</string>
+    <string name="vida_esperando_red_nunca">● Esperando conexión para la primera copia</string>
+    <string name="vida_sin_contacto">● SIN CONTACTO con tu nube. Última copia: %1$s</string>
+    <!-- %1$s = «3 horas»; %2$s = «19:40». -->
+    <string name="vida_parada">La copia estuvo parada %1$s, hasta que abriste la app (%2$s). Si el móvil no estaba apagado, es que la está cerrando en segundo plano: repasa los pasos de «Para que la copia no se pare».</string>
+
+    <!-- Aviso en rojo y guía de ajustes del móvil. -->
+    <string name="aviso_rojo_bateria">⚠ La copia SE PARARÁ: el móvil tiene restringida la batería de Hispa Nube. Toca aquí para arreglarlo.</string>
+    <string name="guia_titulo">Para que la copia no se pare</string>
+    <string name="guia_texto_generico">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, quita la restricción de batería: pulsa el botón y elige «Permitir».</string>
+    <!-- %1$s = marca del móvil (Xiaomi, Huawei…). -->
+    <string name="guia_texto_marca">Tu móvil %1$s cierra las aplicaciones en segundo plano aunque estén copiando. Para que la copia no se pare, activa el Inicio automático y quita la restricción de batería. Se hace una sola vez: pulsa cada botón y sigue lo que pone debajo.</string>
+    <string name="guia_texto_samsung">Tu móvil Samsung duerme las aplicaciones que no se abren a menudo. Para que la copia no se pare, quita la restricción de batería. Se hace una sola vez: pulsa cada botón y sigue lo que pone debajo.</string>
+    <string name="guia_bateria_boton">Quitar la restricción de batería</string>
+    <string name="guia_bateria_explicacion">Android preguntará si la app puede funcionar siempre en segundo plano: elige «Permitir».</string>
+    <string name="guia_bateria_hecho">✓ Hecho: Android no dormirá la copia</string>
+    <string name="guia_bateria_falta">✗ FALTA: Android puede parar la copia</string>
+    <string name="guia_paso_hecho">✓ Hecho</string>
+    <string name="guia_paso_hecho_tu">✓ Hecho (lo apuntaste tú)</string>
+    <string name="guia_paso_falta">✗ FALTA</string>
+    <string name="guia_paso_pendiente">Pendiente</string>
+    <string name="guia_todo_hecho">✓ El móvil está preparado: la copia puede funcionar siempre.</string>
+    <string name="guia_repasar">Repasar los pasos</string>
+    <string name="guia_si">Sí, ya está</string>
+    <string name="guia_no">Todavía no</string>
+    <!-- %1$s = lo que hay que hacer al llegar. -->
+    <string name="guia_repliegue">No he podido abrir esa pantalla directamente en este móvil. Te dejo en la ficha de Hispa Nube: busca ahí «Inicio automático» y «Batería» (o «Ahorro de batería»). %1$s</string>
 
     <!-- Sincronizar borrados (opt-in): lo que se borra en la web se quita también del teléfono. -->
     <string name="sinc_borrados_titulo">Sincronizar borrados: lo que borres en la web se quita también de este teléfono</string>
