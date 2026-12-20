@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.6"
+const Version = "0.7.7"
 
 const (
 	cookieSesion = "nube_sesion"

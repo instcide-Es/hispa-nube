@@ -105,6 +105,13 @@ func (s *Servidor) apiBorrarAlbumHandler(w http.ResponseWriter, r *http.Request)
 func (s *Servidor) apiFotosDeAlbumHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	albumID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	// N-23: si el álbum no es del usuario (o no existe), 404 uniforme, como el resto de endpoints
+	// de álbum; no responder 200 {"fotos":[]} (que mezcla «ajeno» con «vacío»). albumes.Obtener
+	// filtra por usuario_id, así que devuelve nil tanto si no existe como si no es suyo.
+	if a, err := albumes.Obtener(r.Context(), s.bd, albumID, u.ID); err != nil || a == nil {
+		escribirJSON(w, http.StatusNotFound, map[string]string{"error": "no encontrado"})
+		return
+	}
 	lista, err := albumes.FotosDe(r.Context(), s.bd, albumID, u.ID)
 	if err != nil {
 		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo leer el álbum"})
