@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"hispanube/internal/ajustes"
 	"hispanube/internal/medios"
 	"hispanube/internal/subidas"
 	"hispanube/internal/tokensapp"
@@ -65,6 +66,19 @@ func (s *Servidor) conAPIAuth(h http.HandlerFunc) http.Handler {
 			escribirJSON(w, http.StatusUnauthorized, map[string]string{"error": "token no válido"})
 			return
 		}
+		// Cuenta deshabilitada: la ficha ya no vale (N-1). La revocamos para cortar de raíz.
+		if !u.Habilitado {
+			_ = tokensapp.Revocar(r.Context(), s.bd, t.ID)
+			escribirJSON(w, http.StatusForbidden, map[string]string{"error": "Esta cuenta está deshabilitada."})
+			return
+		}
+		// El administrador EXIGE 2FA y esta cuenta aún no lo tiene: la ficha no basta, que active el
+		// segundo factor desde la web (N-4). Coherente con la web (conAuth).
+		if !u.TotpActivo && ajustes.Bool(r.Context(), s.bd, ajustes.Exigir2FA) {
+			escribirJSON(w, http.StatusForbidden, map[string]string{
+				"error": "Tu administrador exige el segundo factor: actívalo desde la web para seguir usando la app."})
+			return
+		}
 		ctx := context.WithValue(r.Context(), ctxUsuario, u)
 		ctx = context.WithValue(ctx, ctxTokenID, t.ID)
 		h(w, r.WithContext(ctx))
@@ -82,20 +96,22 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 		Usuario     string `json:"usuario"`
 		Contrasena  string `json:"contrasena"`
 		Dispositivo string `json:"dispositivo"`
+		Codigo      string `json:"codigo"` // código TOTP (o de recuperación) si la cuenta tiene 2FA
 	}
 	if !decodificarJSON(w, r, &ent, 8<<10) {
 		return
 	}
 	usuario := strings.TrimSpace(ent.Usuario)
 	ip := ipCliente(r)
+	claveCuenta := claveCuentaIP(usuario, ip)
 
-	// Mismo freno de fuerza bruta que la web (por IP y por cuenta, fail-open).
+	// Mismo freno de fuerza bruta que la web (por IP y por cuenta+IP, fail-open).
 	if ok, falta := s.frenoIP.Permitido(ip); !ok {
 		escribirJSON(w, http.StatusTooManyRequests, map[string]string{
 			"error": "Demasiados intentos. Prueba otra vez dentro de " + redondearMin(falta) + "."})
 		return
 	}
-	if ok, falta := s.frenoCuenta.Permitido("cuenta:" + strings.ToLower(usuario)); !ok {
+	if ok, falta := s.frenoCuenta.Permitido(claveCuenta); !ok {
 		escribirJSON(w, http.StatusTooManyRequests, map[string]string{
 			"error": "Demasiados intentos con ese usuario. Prueba otra vez dentro de " + redondearMin(falta) + "."})
 		return
@@ -114,17 +130,37 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 
 	if u == nil || !valido {
 		s.frenoIP.Fallo(ip)
-		s.frenoCuenta.Fallo("cuenta:" + strings.ToLower(usuario))
-		s.registro.Info("acceso de app fallido", "ip", ip, "usuario", usuario)
+		s.frenoCuenta.Fallo(claveCuenta)
+		s.registro.Info("acceso de app fallido", "ip", ip, "usuario", usuarioParaRegistro(usuario, u != nil))
 		escribirJSON(w, http.StatusUnauthorized, map[string]string{"error": "Usuario o contraseña incorrectos."})
 		return
 	}
-	s.frenoIP.Exito(ip)
-	s.frenoCuenta.Exito("cuenta:" + strings.ToLower(usuario))
+	s.frenoIP.Acierto(ip)
+	s.frenoCuenta.Exito(claveCuenta)
 
 	// Cuenta deshabilitada por el administrador: no puede entrar desde la app.
 	if !u.Habilitado {
 		escribirJSON(w, http.StatusForbidden, map[string]string{"error": "Esta cuenta está deshabilitada."})
+		return
+	}
+
+	// Segundo factor (N-4): si la cuenta tiene 2FA activo, usuario+contraseña NO basta para dar una
+	// ficha. Si la app manda el código, lo comprobamos aquí; si no, la rechazamos y le decimos que
+	// use el código o que empareje el móvil con el QR (que ya exige una sesión web con 2FA).
+	if u.TotpActivo {
+		if strings.TrimSpace(ent.Codigo) == "" || !s.comprobarSegundoFactor(r.Context(), u, strings.TrimSpace(ent.Codigo)) {
+			if strings.TrimSpace(ent.Codigo) != "" {
+				s.frenoIP.Fallo(ip)
+				s.frenoCuenta.Fallo(claveCuenta)
+			}
+			escribirJSON(w, http.StatusUnauthorized, map[string]string{
+				"error": "Esta cuenta tiene segundo factor. Escribe el código de la app de códigos, o empareja el móvil con el QR de «Conectar móvil» de la web."})
+			return
+		}
+	} else if ajustes.Bool(r.Context(), s.bd, ajustes.Exigir2FA) {
+		// El administrador exige 2FA y esta cuenta aún no lo tiene: que lo active primero por la web.
+		escribirJSON(w, http.StatusForbidden, map[string]string{
+			"error": "Tu administrador exige el segundo factor: actívalo desde la web antes de entrar con la app."})
 		return
 	}
 

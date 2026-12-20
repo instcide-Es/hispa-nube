@@ -72,6 +72,18 @@ func (s *Servidor) davCacheLimpiar() {
 	s.davCacheMu.Unlock()
 }
 
+// davCacheLimpiarUsuario quita de la caché DAV solo las entradas de un usuario (al deshabilitar su
+// cuenta o cambiarle la contraseña): el corte es inmediato sin molestar a los demás usuarios.
+func (s *Servidor) davCacheLimpiarUsuario(usuarioID int64) {
+	s.davCacheMu.Lock()
+	for k, e := range s.davCache {
+		if e.usuarioID == usuarioID {
+			delete(s.davCache, k)
+		}
+	}
+	s.davCacheMu.Unlock()
+}
+
 // --- Autenticación ----------------------------------------------------------------------------
 
 func (s *Servidor) pedirAuthDAV(w http.ResponseWriter) {
@@ -108,7 +120,7 @@ func (s *Servidor) autenticarDAV(w http.ResponseWriter, r *http.Request) (*usuar
 		http.Error(w, "Demasiados intentos. Prueba más tarde.", http.StatusTooManyRequests)
 		return nil, false
 	}
-	if okf, _ := s.frenoCuenta.Permitido("dav:" + strings.ToLower(usuario)); !okf {
+	if okf, _ := s.frenoCuenta.Permitido("dav:" + strings.ToLower(usuario) + "|" + ip); !okf {
 		http.Error(w, "Demasiados intentos. Prueba más tarde.", http.StatusTooManyRequests)
 		return nil, false
 	}
@@ -137,8 +149,8 @@ func (s *Servidor) autenticarDAV(w http.ResponseWriter, r *http.Request) (*usuar
 
 	if u == nil || !valido {
 		s.frenoIP.Fallo(ip)
-		s.frenoCuenta.Fallo("dav:" + strings.ToLower(usuario))
-		s.registro.Info("DAV acceso fallido", "ip", ip, "usuario", usuario)
+		s.frenoCuenta.Fallo("dav:" + strings.ToLower(usuario) + "|" + ip)
+		s.registro.Info("DAV acceso fallido", "ip", ip, "usuario", usuarioParaRegistro(usuario, u != nil))
 		s.pedirAuthDAV(w)
 		return nil, false
 	}
@@ -146,8 +158,8 @@ func (s *Servidor) autenticarDAV(w http.ResponseWriter, r *http.Request) (*usuar
 		http.Error(w, "Esta cuenta está deshabilitada.", http.StatusForbidden)
 		return nil, false
 	}
-	s.frenoIP.Exito(ip)
-	s.frenoCuenta.Exito("dav:" + strings.ToLower(usuario))
+	s.frenoIP.Acierto(ip)
+	s.frenoCuenta.Exito("dav:" + strings.ToLower(usuario) + "|" + ip)
 	s.davCacheGuardar(clave, u.ID)
 	return u, true
 }

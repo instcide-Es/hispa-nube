@@ -24,6 +24,14 @@ type Sesion struct {
 	UsuarioID int64
 }
 
+// Resumen es una sesión para listarla en «Mis dispositivos» (sin exponer nada sensible salvo el
+// propio identificador, que ya es del usuario y viaja por HTTPS).
+type Resumen struct {
+	ID     string
+	Creada string
+	Vista  string
+}
+
 // idAleatorio genera un identificador opaco de 256 bits (base64 url-safe).
 func idAleatorio() (string, error) {
 	b := make([]byte, 32)
@@ -85,6 +93,49 @@ func Borrar(ctx context.Context, bd *sql.DB, id string) error {
 		return nil
 	}
 	_, err := bd.ExecContext(ctx, `DELETE FROM sesiones WHERE id = ?`, id)
+	return err
+}
+
+// ListarDeUsuario devuelve las sesiones vigentes del usuario (la más reciente primero), para la
+// página «Mis dispositivos / sesiones».
+func ListarDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) ([]Resumen, error) {
+	filas, err := bd.QueryContext(ctx,
+		`SELECT id, creada, vista FROM sesiones WHERE usuario_id = ? ORDER BY vista DESC`, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer filas.Close()
+	var out []Resumen
+	for filas.Next() {
+		var r Resumen
+		if err := filas.Scan(&r.ID, &r.Creada, &r.Vista); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, filas.Err()
+}
+
+// BorrarDeUsuario cierra TODAS las sesiones de un usuario (al deshabilitar la cuenta, al cambiar
+// la contraseña o al pulsar «cerrar todas las sesiones»).
+func BorrarDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) error {
+	_, err := bd.ExecContext(ctx, `DELETE FROM sesiones WHERE usuario_id = ?`, usuarioID)
+	return err
+}
+
+// BorrarDeUsuarioExcepto cierra todas las sesiones del usuario MENOS la indicada (la de este
+// navegador): «cerrar las demás sesiones».
+func BorrarDeUsuarioExcepto(ctx context.Context, bd *sql.DB, usuarioID int64, exceptoID string) error {
+	_, err := bd.ExecContext(ctx,
+		`DELETE FROM sesiones WHERE usuario_id = ? AND id <> ?`, usuarioID, exceptoID)
+	return err
+}
+
+// BorrarUnaDeUsuario cierra una sesión concreta, comprobando que sea del propio usuario (que no se
+// pueda cerrar la de otro teniendo su identificador por casualidad).
+func BorrarUnaDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64, id string) error {
+	_, err := bd.ExecContext(ctx,
+		`DELETE FROM sesiones WHERE usuario_id = ? AND id = ?`, usuarioID, id)
 	return err
 }
 

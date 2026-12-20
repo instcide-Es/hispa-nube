@@ -87,3 +87,50 @@ func Revocar(ctx context.Context, bd *sql.DB, id int64) error {
 	_, err := bd.ExecContext(ctx, `UPDATE tokens_app SET revocado = 1 WHERE id = ?`, id)
 	return err
 }
+
+// Dispositivo es una ficha de app (token) para listarla en «Mis dispositivos».
+type Dispositivo struct {
+	ID          int64
+	Dispositivo string
+	Creado      string
+	Visto       string
+	Revocado    bool
+}
+
+// ListarDeUsuario devuelve las fichas de app del usuario (las vigentes primero), para que pueda
+// ver y revocar sus móviles.
+func ListarDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) ([]Dispositivo, error) {
+	filas, err := bd.QueryContext(ctx,
+		`SELECT id, dispositivo, creado, visto, revocado FROM tokens_app
+		  WHERE usuario_id = ? ORDER BY revocado ASC, id DESC`, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer filas.Close()
+	var out []Dispositivo
+	for filas.Next() {
+		var d Dispositivo
+		var rev int
+		if err := filas.Scan(&d.ID, &d.Dispositivo, &d.Creado, &d.Visto, &rev); err != nil {
+			return nil, err
+		}
+		d.Revocado = rev != 0
+		out = append(out, d)
+	}
+	return out, filas.Err()
+}
+
+// RevocarUnaDeUsuario revoca una ficha de app concreta, solo si es del propio usuario.
+func RevocarUnaDeUsuario(ctx context.Context, bd *sql.DB, usuarioID, id int64) error {
+	_, err := bd.ExecContext(ctx,
+		`UPDATE tokens_app SET revocado = 1 WHERE id = ? AND usuario_id = ?`, id, usuarioID)
+	return err
+}
+
+// RevocarDeUsuario revoca TODAS las fichas de app de un usuario (al deshabilitar la cuenta o
+// cambiar la contraseña: los móviles dejan de entrar al instante).
+func RevocarDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) error {
+	_, err := bd.ExecContext(ctx,
+		`UPDATE tokens_app SET revocado = 1 WHERE usuario_id = ? AND revocado = 0`, usuarioID)
+	return err
+}

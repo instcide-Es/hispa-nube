@@ -62,6 +62,22 @@
     </section>
   {{end}}
 
+  <!-- ===================== MI CONTRASEÑA ===================== -->
+  <section class="tarjeta" id="mi-contrasena">
+    <h2>🔑 Cambiar mi contraseña</h2>
+    <p>Para cambiarla, escribe primero la actual. Al cambiarla se cerrarán todas tus demás sesiones y los móviles tendrán que volver a entrar.</p>
+    <form method="post" action="{{.Prefijo}}/seguridad/contrasena" class="form-admin">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label>Contraseña actual:</label>
+      <input type="password" name="actual" autocomplete="current-password" required>
+      <label>Contraseña nueva (mínimo {{.LargoMin}} caracteres):</label>
+      <input type="password" name="nueva" autocomplete="new-password" minlength="{{.LargoMin}}" required>
+      <label>Repite la contraseña nueva:</label>
+      <input type="password" name="repetir" autocomplete="new-password" minlength="{{.LargoMin}}" required>
+      <button type="submit" class="boton-grande">Cambiar mi contraseña</button>
+    </form>
+  </section>
+
   <!-- ===================== CONTRASEÑAS DE APLICACIÓN ===================== -->
   <section class="tarjeta" id="app-pass">
     <h2>🔑 Contraseñas de aplicación</h2>
@@ -105,6 +121,69 @@
       </tbody>
     </table>
     {{end}}
+  </section>
+
+  <!-- ===================== MIS DISPOSITIVOS Y SESIONES ===================== -->
+  <section class="tarjeta" id="dispositivos">
+    <h2>💻 Mis dispositivos y sesiones</h2>
+    <p>Aquí ves dónde tienes la sesión abierta y qué móviles usan la app. Puedes cerrar o desconectar cualquiera; si notas algo raro, cierra todas.</p>
+
+    <h3>Sesiones web</h3>
+    {{if .Sesiones}}
+    <table class="tabla-admin">
+      <thead><tr><th>Abierta</th><th>Última vez</th><th></th></tr></thead>
+      <tbody>
+        {{range .Sesiones}}
+        <tr{{if eq .ID $.SesionActual}} class="destacado"{{end}}>
+          <td>{{.Creada}}</td>
+          <td>{{.Vista}}{{if eq .ID $.SesionActual}} · <b>este dispositivo</b>{{end}}</td>
+          <td>
+            <form method="post" action="{{$.Prefijo}}/seguridad/sesiones/{{.ID}}/cerrar">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button type="submit" class="boton-sec peligro">Cerrar</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="sub">No hay sesiones web guardadas.</p>{{end}}
+
+    <div class="acciones" style="margin-top:.75rem">
+      <form method="post" action="{{.Prefijo}}/seguridad/sesiones/cerrar-otras">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button type="submit" class="boton-sec">Cerrar las demás sesiones</button>
+      </form>
+      <form method="post" action="{{.Prefijo}}/seguridad/sesiones/cerrar-todas" onsubmit="return confirm('¿Cerrar TODAS las sesiones (también esta) y desconectar todos los móviles?')">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button type="submit" class="boton-sec peligro">Cerrar todas (salir en todas partes)</button>
+      </form>
+    </div>
+
+    <h3>Móviles con la app</h3>
+    {{if .Dispositivos}}
+    <table class="tabla-admin">
+      <thead><tr><th>Dispositivo</th><th>Entró</th><th>Última vez</th><th></th></tr></thead>
+      <tbody>
+        {{range .Dispositivos}}
+        <tr{{if .Revocado}} class="apagado"{{end}}>
+          <td>{{if .Dispositivo}}{{.Dispositivo}}{{else}}Móvil{{end}}</td>
+          <td>{{.Creado}}</td>
+          <td>{{if .Visto}}{{.Visto}}{{else}}—{{end}}</td>
+          <td>
+            {{if .Revocado}}<span class="sub">desconectado</span>
+            {{else}}
+            <form method="post" action="{{$.Prefijo}}/seguridad/tokens/{{.ID}}/revocar" onsubmit="return confirm('¿Desconectar este móvil? Dejará de copiar fotos hasta que vuelva a entrar.')">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <button type="submit" class="boton-sec peligro">Desconectar</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="sub">Ningún móvil usa la app todavía.</p>{{end}}
   </section>
 
   <!-- ===================== CONECTAR CONTACTOS Y CALENDARIO ===================== -->

@@ -32,6 +32,8 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 	contrasena := r.PostForm.Get("contrasena")
 	ip := ipCliente(r)
 
+	claveCuenta := claveCuentaIP(usuario, ip)
+
 	errorVista := func() {
 		s.render(w, r, "acceder.html", map[string]any{
 			"Titulo":          "Entrar",
@@ -40,7 +42,7 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Freno por IP y por cuenta (fail-open: si algo va raro, deja pasar).
+	// Freno por IP y por cuenta+IP (fail-open: si algo va raro, deja pasar).
 	if ok, falta := s.frenoIP.Permitido(ip); !ok {
 		s.render(w, r, "acceder.html", map[string]any{
 			"Titulo":          "Entrar",
@@ -49,7 +51,7 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if ok, falta := s.frenoCuenta.Permitido("cuenta:" + strings.ToLower(usuario)); !ok {
+	if ok, falta := s.frenoCuenta.Permitido(claveCuenta); !ok {
 		s.render(w, r, "acceder.html", map[string]any{
 			"Titulo":          "Entrar",
 			"Usuario_intento": usuario,
@@ -73,15 +75,15 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 
 	if u == nil || !valido {
 		s.frenoIP.Fallo(ip)
-		s.frenoCuenta.Fallo("cuenta:" + strings.ToLower(usuario))
-		s.registro.Info("acceso fallido", "ip", ip, "usuario", usuario)
+		s.frenoCuenta.Fallo(claveCuenta)
+		s.registro.Info("acceso fallido", "ip", ip, "usuario", usuarioParaRegistro(usuario, u != nil))
 		errorVista()
 		return
 	}
 
-	// Correcto: limpiar frenos.
-	s.frenoIP.Exito(ip)
-	s.frenoCuenta.Exito("cuenta:" + strings.ToLower(usuario))
+	// Correcto: la cuenta+IP se limpia; la IP solo se rebaja (no se borra del todo, N-6).
+	s.frenoIP.Acierto(ip)
+	s.frenoCuenta.Exito(claveCuenta)
 
 	// Cuenta deshabilitada por el administrador: no puede entrar (aunque la contraseña sea buena).
 	if !u.Habilitado {
@@ -129,6 +131,24 @@ func (s *Servidor) salirHandler(w http.ResponseWriter, r *http.Request) {
 	borrar := s.cookie(r, cookieSesion, "", -1)
 	http.SetCookie(w, borrar)
 	http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
+}
+
+// claveCuentaIP arma la clave del freno POR CUENTA Y POR IP (N-5). Antes el freno era solo por
+// cuenta, así que alguien desde internet podía dejar a Carlos sin entrar llenando de fallos SU
+// usuario. Atando el bloqueo a la cuenta+IP, un atacante solo se bloquea a sí mismo en su IP y el
+// dueño sigue pudiendo entrar desde otra (p. ej. su casa). El freno por IP a secas sigue vivo.
+func claveCuentaIP(usuario, ip string) string {
+	return "cuenta:" + strings.ToLower(strings.TrimSpace(usuario)) + "|" + ip
+}
+
+// usuarioParaRegistro decide qué se escribe en el registro tras un acceso fallido (N-11): si la
+// cuenta EXISTE, su nombre; si NO existe, no lo registramos tal cual (podría ser que el usuario
+// tecleara su contraseña en la casilla del usuario). Así nunca cae una contraseña al registro.
+func usuarioParaRegistro(usuario string, existe bool) string {
+	if existe {
+		return usuario
+	}
+	return "(cuenta inexistente)"
 }
 
 func redondearMin(d time.Duration) string {

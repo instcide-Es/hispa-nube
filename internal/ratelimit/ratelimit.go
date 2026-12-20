@@ -76,7 +76,7 @@ func (f *Freno) Fallo(clave string) {
 	}
 }
 
-// Exito borra el historial de la clave (p. ej. tras un login correcto).
+// Exito borra el historial de la clave (p. ej. tras un login correcto de ESA cuenta+IP).
 func (f *Freno) Exito(clave string) {
 	if clave == "" {
 		return
@@ -84,6 +84,28 @@ func (f *Freno) Exito(clave string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.entradas, clave)
+}
+
+// Acierto NO borra el contador, solo lo rebaja en uno (nunca por debajo de cero) y, si ya no se
+// pasa del límite, levanta el bloqueo. Sirve para el contador por IP tras un login correcto: que
+// quien entra bien no deje la IP «limpia del todo» (si no, alguien con cuenta propia probaría sin
+// límite por IP contra otras cuentas, ver N-6). El bloqueo caduca solo igualmente.
+func (f *Freno) Acierto(clave string) {
+	if clave == "" {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e := f.entradas[clave]
+	if e == nil {
+		return
+	}
+	if e.fallos > 0 {
+		e.fallos--
+	}
+	if e.fallos < f.maxFallos {
+		e.bloqueado = time.Time{}
+	}
 }
 
 // Limpiar quita entradas viejas (llamar de vez en cuando para no acumular memoria).

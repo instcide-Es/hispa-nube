@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.1"
+const Version = "0.7.2"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -361,7 +361,14 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /seguridad/app/crear", s.conAuth(s.appPassCrearHandler))
 	mux.Handle("POST /seguridad/app/{id}/revocar", s.conAuth(s.appPassRevocarHandler))
 
-	return s.conRegistro(s.conCSRF(mux))
+	// Cambiar MI propia contraseña (pidiendo la actual) y gestionar MIS dispositivos y sesiones.
+	mux.Handle("POST /seguridad/contrasena", s.conAuth(s.miContrasenaHandler))                   // N-2
+	mux.Handle("POST /seguridad/sesiones/cerrar-otras", s.conAuth(s.cerrarOtrasSesionesHandler)) // N-12
+	mux.Handle("POST /seguridad/sesiones/cerrar-todas", s.conAuth(s.cerrarTodasSesionesHandler)) // N-2/N-12
+	mux.Handle("POST /seguridad/sesiones/{id}/cerrar", s.conAuth(s.cerrarUnaSesionHandler))      // N-12
+	mux.Handle("POST /seguridad/tokens/{id}/revocar", s.conAuth(s.revocarTokenAppHandler))       // N-12
+
+	return s.conCabecerasSeguridad(s.conRegistro(s.conCSRF(mux)))
 }
 
 // rutaPermitidaSin2FA son las rutas que una cuenta a la que se le exige el 2FA puede usar ANTES de
@@ -404,10 +411,22 @@ func (s *Servidor) conCSRF(siguiente http.Handler) http.Handler {
 			enviado := r.Header.Get("X-CSRF-Token")
 			ct := r.Header.Get("Content-Type")
 			if enviado == "" && strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
+				// Un formulario normal es pequeño: lo acotamos (nadie debería mandar megas aquí).
+				r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MiB de sobra para un formulario
 				_ = r.ParseForm()
 				enviado = r.PostForm.Get("_csrf")
 			}
 			if enviado == "" && strings.HasPrefix(ct, "multipart/form-data") {
+				// NO analizamos el multipart antes de saber quién es: ParseMultipartForm vuelca los
+				// ficheros a disco SIN tope total (nginx deja 2 GB) y, en una petición SIN sesión,
+				// permitiría llenar /tmp (RAM con PrivateTmp) sin autenticarse (N-7). Solo lo
+				// analizamos si ya hay una sesión válida detrás; si no, acotamos el cuerpo y a la
+				// calle. Los formularios con ficheros de la web van todos tras iniciar sesión.
+				if s.usuarioDeSesion(r) == nil {
+					r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+					http.Error(w, "petición no válida (hace falta iniciar sesión).", http.StatusForbidden)
+					return
+				}
 				_ = r.ParseMultipartForm(16 << 20)
 				enviado = r.PostFormValue("_csrf")
 			}
@@ -446,6 +465,36 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), ctxUsuario, u)
 		h(w, r.WithContext(ctx))
+	})
+}
+
+// conCabecerasSeguridad pone en TODAS las respuestas las cabeceras de seguridad del navegador
+// (N-8): política de contenido (CSP) que impide cargar recursos de fuera y enmarcar la página
+// (anti-clickjacking), nosniff, Referrer-Policy y —solo por HTTPS— HSTS. La CSP permite estilos y
+// controladores en línea (onsubmit=…, que usan las páginas) pero NO scripts externos, y las fotos
+// solo del propio servidor: así no rompe las galerías ni los visores (todo es del mismo origen).
+func (s *Servidor) conCabecerasSeguridad(siguiente http.Handler) http.Handler {
+	const csp = "default-src 'self'; " +
+		"script-src 'self' 'unsafe-inline'; " +
+		"style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:; " +
+		"media-src 'self' blob:; " +
+		"font-src 'self'; " +
+		"connect-src 'self'; " +
+		"object-src 'none'; " +
+		"base-uri 'self'; " +
+		"frame-ancestors 'none'; " +
+		"form-action 'self'"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		if esHTTPS(r) {
+			h.Set("Strict-Transport-Security", "max-age=15552000; includeSubDomains")
+		}
+		siguiente.ServeHTTP(w, r)
 	})
 }
 
@@ -495,7 +544,14 @@ func (s *Servidor) usuarioDeSesion(r *http.Request) *usuarios.Usuario {
 		return nil
 	}
 	u, err := usuarios.ObtenerPorID(ctx, s.bd, ses.UsuarioID)
-	if err != nil {
+	if err != nil || u == nil {
+		return nil
+	}
+	// Cuenta deshabilitada por el administrador: la sesión ya no vale. La borramos y la tratamos
+	// como si no hubiera sesión (N-1: deshabilitar una cuenta la echa también de la web, al
+	// instante, aunque tuviera la sesión abierta).
+	if !u.Habilitado {
+		_ = sesiones.Borrar(ctx, s.bd, c.Value)
 		return nil
 	}
 	return u
@@ -557,10 +613,18 @@ func (s *Servidor) saludHandler(w http.ResponseWriter, r *http.Request) {
 		estadoBD = "error"
 		codigo = http.StatusServiceUnavailable
 	}
+	estado := map[bool]string{true: "ok", false: "degradado"}[codigo == http.StatusOK]
+
+	// Desde fuera de la LAN (internet) damos SOLO el estado, sin versión ni hora ni más detalles:
+	// eso no tiene por qué saberlo cualquiera de fuera (N-10). Dentro (local/LAN/Tailscale) sí.
+	if !esLocalOLan(ipCliente(r)) {
+		escribirJSON(w, codigo, map[string]any{"estado": estado})
+		return
+	}
 	escribirJSON(w, codigo, map[string]any{
 		"aplicacion":            "Hispa Nube",
 		"version":               Version,
-		"estado":                map[bool]string{true: "ok", false: "degradado"}[codigo == http.StatusOK],
+		"estado":                estado,
 		"base_datos":            estadoBD,
 		"miniaturas_pendientes": s.cola.Pendientes(ctx),
 		"en_marcha_desde":       s.inicio.UTC().Format(time.RFC3339),
@@ -614,21 +678,38 @@ func esHTTPS(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
+// ipCliente devuelve la IP del cliente fiándose SOLO del salto del proxy (nginx), nunca de
+// cabeceras que pueda poner el cliente. nginx (en los dos vhosts) pone SIEMPRE X-Real-IP con el
+// $remote_addr real y la sobreescribe; por eso esa es la fuente buena. NO usamos X-Forwarded-For
+// (el cliente puede anteponer lo que quiera y colaría una IP falsa para saltarse el freno o para
+// aparecer como «de la LAN»). El servicio escucha solo en 127.0.0.1, así que todo llega por nginx;
+// si por lo que sea llegara directo (sin X-Real-IP), caemos a la IP real de la conexión. (N-13)
 func ipCliente(r *http.Request) string {
-	if v := r.Header.Get("X-Real-IP"); v != "" {
+	if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); v != "" {
 		return v
-	}
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		if i := strings.IndexByte(v, ','); i >= 0 {
-			return strings.TrimSpace(v[:i])
-		}
-		return strings.TrimSpace(v)
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// esLocalOLan indica si una IP es de la propia máquina, de la LAN de casa o de Tailscale (rangos
+// privados). Sirve para dar en /salud los detalles solo «dentro» y «ok» a secas desde fuera (N-10).
+func esLocalOLan(ipTexto string) bool {
+	ip := net.ParseIP(strings.TrimSpace(ipTexto))
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	// Tailscale/CGNAT (100.64.0.0/10) y ULA IPv6 (fc00::/7) no los cubre IsPrivate en IPv4 CGNAT.
+	if v4 := ip.To4(); v4 != nil {
+		return v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127
+	}
+	return len(ip) == net.IPv6len && (ip[0]&0xfe) == 0xfc
 }
 
 type capturaEstado struct {

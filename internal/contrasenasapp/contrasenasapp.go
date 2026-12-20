@@ -139,3 +139,11 @@ func Revocar(ctx context.Context, bd *sql.DB, usuarioID, id int64) error {
 		`UPDATE contrasenas_app SET revocada = 1 WHERE id = ? AND usuario_id = ?`, id, usuarioID)
 	return err
 }
+
+// RevocarDeUsuario revoca TODAS las contraseñas de aplicación de un usuario (al cambiarle la
+// contraseña de la cuenta: los clientes DAV con una contraseña de aplicación vieja dejan de entrar).
+func RevocarDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) error {
+	_, err := bd.ExecContext(ctx,
+		`UPDATE contrasenas_app SET revocada = 1 WHERE usuario_id = ? AND revocada = 0`, usuarioID)
+	return err
+}

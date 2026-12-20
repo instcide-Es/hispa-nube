@@ -195,14 +195,43 @@ func EstablecerAdmin(ctx context.Context, bd *sql.DB, id int64, admin bool) erro
 	return err
 }
 
-// EstablecerHabilitado habilita o deshabilita una cuenta (sin borrar nada).
+// EstablecerHabilitado habilita o deshabilita una cuenta. Al DESHABILITAR, además, echa al
+// usuario de todas partes: borra sus sesiones web y revoca sus fichas de app (tokens_app), para
+// que deshabilitar la cuenta le corte el paso AL INSTANTE (antes seguía dentro con la sesión o el
+// token ya abiertos). La caché de autenticación DAV, al vivir en memoria del servidor, la vacía
+// quien llama (el handler), ver N-1.
 func EstablecerHabilitado(ctx context.Context, bd *sql.DB, id int64, habilitado bool) error {
 	v := 0
 	if habilitado {
 		v = 1
 	}
-	_, err := bd.ExecContext(ctx, `UPDATE usuarios SET habilitado = ? WHERE id = ?`, v, id)
-	return err
+	if _, err := bd.ExecContext(ctx, `UPDATE usuarios SET habilitado = ? WHERE id = ?`, v, id); err != nil {
+		return err
+	}
+	if !habilitado {
+		return cerrarAccesos(ctx, bd, id, false)
+	}
+	return nil
+}
+
+// cerrarAccesos echa a un usuario de todas partes a nivel de base de datos: borra sus sesiones web
+// y revoca sus fichas de app. Si revocarAppPass es true, revoca también sus contraseñas de
+// aplicación (CardDAV/CalDAV). No toca la caché DAV en memoria (de eso se encarga el servidor).
+func cerrarAccesos(ctx context.Context, bd *sql.DB, id int64, revocarAppPass bool) error {
+	if _, err := bd.ExecContext(ctx, `DELETE FROM sesiones WHERE usuario_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := bd.ExecContext(ctx,
+		`UPDATE tokens_app SET revocado = 1 WHERE usuario_id = ? AND revocado = 0`, id); err != nil {
+		return err
+	}
+	if revocarAppPass {
+		if _, err := bd.ExecContext(ctx,
+			`UPDATE contrasenas_app SET revocada = 1 WHERE usuario_id = ? AND revocada = 0`, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // EstablecerCuota fija la cuota de espacio del usuario en MB (0 = usar el valor por defecto).
@@ -214,14 +243,20 @@ func EstablecerCuota(ctx context.Context, bd *sql.DB, id int64, cuotaMB int) err
 	return err
 }
 
-// RestablecerContrasena cambia la contraseña de un usuario (ya validada por la política).
+// RestablecerContrasena cambia la contraseña de un usuario (ya validada por la política). Cambiar
+// la contraseña CIERRA todo lo que colgaba de la vieja: borra las sesiones web, revoca las fichas
+// de app y revoca las contraseñas de aplicación. Así, si alguien tenía una sesión o un token
+// robado, cambiar la contraseña se lo corta de verdad (antes no cortaba nada). La caché DAV en
+// memoria la vacía el handler (ver N-2).
 func RestablecerContrasena(ctx context.Context, bd *sql.DB, id int64, nueva string) error {
 	hash, err := HashContrasena(nueva)
 	if err != nil {
 		return err
 	}
-	_, err = bd.ExecContext(ctx, `UPDATE usuarios SET hash_contrasena = ? WHERE id = ?`, hash, id)
-	return err
+	if _, err = bd.ExecContext(ctx, `UPDATE usuarios SET hash_contrasena = ? WHERE id = ?`, hash, id); err != nil {
+		return err
+	}
+	return cerrarAccesos(ctx, bd, id, true)
 }
 
 // Eliminar borra la cuenta y, por las claves foráneas en cascada, sus filas de fotos, sesiones,

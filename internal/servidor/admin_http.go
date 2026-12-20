@@ -202,6 +202,9 @@ func (s *Servidor) adminHabilitarUsuarioHandler(w http.ResponseWriter, r *http.R
 	estado := "habilitada"
 	if !habilitar {
 		estado = "deshabilitada"
+		// EstablecerHabilitado ya borró sesiones y revocó fichas de app en la base; aquí vaciamos
+		// además la caché DAV en memoria de ese usuario para que el corte sea inmediato (N-1).
+		s.davCacheLimpiarUsuario(id)
 	}
 	s.volverAlPanel(w, r, "Cuenta "+estado+".", "")
 }
@@ -223,6 +226,9 @@ func (s *Servidor) adminResetUsuarioHandler(w http.ResponseWriter, r *http.Reque
 		s.volverAlPanel(w, r, "", "No se pudo cambiar la contraseña.")
 		return
 	}
+	// Cambiar la contraseña cerró sesiones y revocó fichas/contraseñas de app en la base; vaciamos
+	// también la caché DAV en memoria de ese usuario para que el corte sea inmediato (N-2).
+	s.davCacheLimpiarUsuario(id)
 	s.registro.Info("admin: contraseña restablecida", "por", usuarioActual(r).Usuario, "cuenta", u.Usuario)
 	s.volverAlPanel(w, r, "Contraseña de «"+u.Usuario+"» cambiada.", "")
 }

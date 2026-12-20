@@ -7,12 +7,16 @@
 package servidor
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"hispanube/internal/contrasenas"
 	"hispanube/internal/contrasenasapp"
+	"hispanube/internal/sesiones"
+	"hispanube/internal/tokensapp"
 	"hispanube/internal/totp"
 	"hispanube/internal/usuarios"
 
@@ -51,7 +55,7 @@ func (s *Servidor) acceder2FAHandler(w http.ResponseWriter, r *http.Request) {
 		errorPaso2("Demasiados intentos. Prueba otra vez dentro de " + redondearMin(falta) + ".")
 		return
 	}
-	if okf, falta := s.frenoCuenta.Permitido("2fa:" + itoa(int(usuarioID))); !okf {
+	if okf, falta := s.frenoCuenta.Permitido("2fa:" + itoa(int(usuarioID)) + "|" + ip); !okf {
 		errorPaso2("Demasiados intentos. Prueba otra vez dentro de " + redondearMin(falta) + ".")
 		return
 	}
@@ -65,27 +69,27 @@ func (s *Servidor) acceder2FAHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.comprobarSegundoFactor(r, u, codigo) {
-		s.frenoIP.Exito(ip)
-		s.frenoCuenta.Exito("2fa:" + itoa(int(usuarioID)))
+	if s.comprobarSegundoFactor(r.Context(), u, codigo) {
+		s.frenoIP.Acierto(ip)
+		s.frenoCuenta.Exito("2fa:" + itoa(int(usuarioID)) + "|" + ip)
 		s.cerrarPendiente2FA(c.Value)
 		http.SetCookie(w, s.cookie(r, cookie2FA, "", -1)) // borrar la cookie del paso intermedio
 		s.iniciarSesionYRedirigir(w, r, u, ip)
 		return
 	}
 	s.frenoIP.Fallo(ip)
-	s.frenoCuenta.Fallo("2fa:" + itoa(int(usuarioID)))
+	s.frenoCuenta.Fallo("2fa:" + itoa(int(usuarioID)) + "|" + ip)
 	s.registro.Info("segundo factor fallido", "usuario", u.Usuario, "ip", ip)
 	errorPaso2("El código no es correcto. Mira la app de códigos o usa un código de recuperación.")
 }
 
 // comprobarSegundoFactor valida un código TOTP (con anti-reuso) o un código de recuperación de un
 // solo uso. Devuelve true si vale.
-func (s *Servidor) comprobarSegundoFactor(r *http.Request, u *usuarios.Usuario, codigo string) bool {
+func (s *Servidor) comprobarSegundoFactor(ctx context.Context, u *usuarios.Usuario, codigo string) bool {
 	if codigo == "" {
 		return false
 	}
-	secretoCifrado, activo, ultimoPaso, err := usuarios.Datos2FA(r.Context(), s.bd, u.ID)
+	secretoCifrado, activo, ultimoPaso, err := usuarios.Datos2FA(ctx, s.bd, u.ID)
 	if err != nil || !activo || secretoCifrado == "" {
 		return false
 	}
@@ -96,13 +100,13 @@ func (s *Servidor) comprobarSegundoFactor(r *http.Request, u *usuarios.Usuario, 
 	}
 	// 1) ¿Código TOTP válido?
 	if paso, ok := totp.Verificar(secreto, codigo, nowFunc(), ultimoPaso); ok {
-		_ = usuarios.FijarUltimoPaso2FA(r.Context(), s.bd, u.ID, paso)
+		_ = usuarios.FijarUltimoPaso2FA(ctx, s.bd, u.ID, paso)
 		return true
 	}
 	// 2) ¿Código de recuperación (un solo uso)?
 	norm := totp.NormalizarCodigo(codigo)
 	if len(norm) >= 8 {
-		ok, _ := usuarios.ConsumirCodigoRecuperacion(r.Context(), s.bd, u.ID, norm, func(hash, cod string) bool {
+		ok, _ := usuarios.ConsumirCodigoRecuperacion(ctx, s.bd, u.ID, norm, func(hash, cod string) bool {
 			v, _ := usuarios.VerificarContrasena(hash, cod)
 			return v
 		})
@@ -139,12 +143,109 @@ func (s *Servidor) datosSeguridad(r *http.Request, u *usuarios.Usuario, codigosN
 	appPasses, _ := contrasenasapp.Listar(r.Context(), s.bd, u.ID)
 	d["AppPasses"] = appPasses
 	d["DAVServidor"] = r.Host
+	d["LargoMin"] = contrasenas.LargoMinimo
+
+	// Mis dispositivos y sesiones (N-12): sesiones web y fichas de la app, para ver y revocar.
+	sess, _ := sesiones.ListarDeUsuario(r.Context(), s.bd, u.ID)
+	d["Sesiones"] = sess
+	d["SesionActual"] = s.idSesionActual(r)
+	disp, _ := tokensapp.ListarDeUsuario(r.Context(), s.bd, u.ID)
+	d["Dispositivos"] = disp
 	return d
+}
+
+// idSesionActual devuelve el identificador de la sesión de ESTE navegador (de la cookie), para
+// marcarla como «este dispositivo» y no cerrarla al «cerrar las demás».
+func (s *Servidor) idSesionActual(r *http.Request) string {
+	if c, err := r.Cookie(cookieSesion); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// --- Cambiar MI contraseña (N-2) -------------------------------------------------------------
+
+// miContrasenaHandler deja que el propio usuario cambie su contraseña pidiéndole la ACTUAL. Aplica
+// la misma política (longitud, no común/filtrada, argon2id) y, como RestablecerContrasena cierra
+// TODAS las sesiones y revoca fichas y contraseñas de aplicación, al terminar re-abrimos la sesión
+// de este navegador para no echar al propio usuario que acaba de cambiarla.
+func (s *Servidor) miContrasenaHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	_ = r.ParseForm()
+	actual := r.PostForm.Get("actual")
+	nueva := r.PostForm.Get("nueva")
+	repetir := r.PostForm.Get("repetir")
+
+	vale, _ := usuarios.VerificarContrasena(u.Hash, actual)
+	if !vale {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "La contraseña actual no es correcta."))
+		return
+	}
+	if nueva != repetir {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "Las dos contraseñas nuevas no coinciden."))
+		return
+	}
+	if err := contrasenas.Validar(u.Usuario, nueva); err != nil {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", err.Error()))
+		return
+	}
+	if err := usuarios.RestablecerContrasena(r.Context(), s.bd, u.ID, nueva); err != nil {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "No se pudo cambiar la contraseña."))
+		return
+	}
+	s.davCacheLimpiarUsuario(u.ID) // corte inmediato de los clientes DAV cacheados
+	s.registro.Info("contraseña cambiada por el usuario", "usuario", u.Usuario)
+	// Re-abrir la sesión de este navegador (las demás han quedado cerradas).
+	s.iniciarSesionYRedirigir(w, r, u, ipCliente(r))
+}
+
+// --- Mis dispositivos y sesiones (N-12) ------------------------------------------------------
+
+func (s *Servidor) cerrarOtrasSesionesHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	_ = sesiones.BorrarDeUsuarioExcepto(r.Context(), s.bd, u.ID, s.idSesionActual(r))
+	http.Redirect(w, r, s.prefijo(r)+"/seguridad?msg="+urlMsg("Cerradas las demás sesiones."), http.StatusSeeOther)
+}
+
+func (s *Servidor) cerrarTodasSesionesHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	_ = sesiones.BorrarDeUsuario(r.Context(), s.bd, u.ID)
+	_ = tokensapp.RevocarDeUsuario(r.Context(), s.bd, u.ID)
+	s.davCacheLimpiarUsuario(u.ID)
+	// Esta también se cierra: borramos la cookie y mandamos a la pantalla de acceso.
+	http.SetCookie(w, s.cookie(r, cookieSesion, "", -1))
+	http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
+}
+
+func (s *Servidor) cerrarUnaSesionHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	id := r.PathValue("id")
+	_ = sesiones.BorrarUnaDeUsuario(r.Context(), s.bd, u.ID, id)
+	if id == s.idSesionActual(r) {
+		http.SetCookie(w, s.cookie(r, cookieSesion, "", -1))
+		http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, s.prefijo(r)+"/seguridad?msg="+urlMsg("Sesión cerrada."), http.StatusSeeOther)
+}
+
+func (s *Servidor) revocarTokenAppHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	_ = tokensapp.RevocarUnaDeUsuario(r.Context(), s.bd, u.ID, atoi64(r.PathValue("id")))
+	http.Redirect(w, r, s.prefijo(r)+"/seguridad?msg="+urlMsg("Dispositivo desconectado."), http.StatusSeeOther)
 }
 
 // seguridad2FAIniciarHandler genera un secreto nuevo (pendiente de confirmar) y muestra el QR.
 func (s *Servidor) seguridad2FAIniciarHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
+	// Si el 2FA YA está activo, NO se puede re-iniciar sin más: generar un secreto nuevo dejaría el
+	// 2FA en «pendiente» (apagado de hecho) sin pedir ningún código, que es justo el agujero N-3.
+	// Para cambiarlo hay que desactivarlo primero (y eso SÍ pide un código válido).
+	if _, activo, _, _ := usuarios.Datos2FA(r.Context(), s.bd, u.ID); activo {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "",
+			"Ya tienes el segundo factor activado. Para cambiarlo, desactívalo primero (te pedirá un código)."))
+		return
+	}
 	secreto, err := totp.GenerarSecreto()
 	if err != nil {
 		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "No se pudo preparar el segundo factor."))
@@ -223,7 +324,7 @@ func (s *Servidor) seguridad2FADesactivarHandler(w http.ResponseWriter, r *http.
 	u := usuarioActual(r)
 	_ = r.ParseForm()
 	codigo := strings.TrimSpace(r.PostForm.Get("codigo"))
-	if !s.comprobarSegundoFactor(r, u, codigo) {
+	if !s.comprobarSegundoFactor(r.Context(), u, codigo) {
 		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "Para desactivarlo, teclea un código válido (o uno de recuperación)."))
 		return
 	}
@@ -240,7 +341,7 @@ func (s *Servidor) seguridad2FARecuperacionHandler(w http.ResponseWriter, r *htt
 	u := usuarioActual(r)
 	_ = r.ParseForm()
 	codigo := strings.TrimSpace(r.PostForm.Get("codigo"))
-	if !s.comprobarSegundoFactor(r, u, codigo) {
+	if !s.comprobarSegundoFactor(r.Context(), u, codigo) {
 		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "Para generar nuevos códigos, teclea primero un código válido."))
 		return
 	}
