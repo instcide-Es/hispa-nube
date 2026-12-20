@@ -15,11 +15,12 @@ import (
 //
 // Reglas (todo sin distinguir mayúsculas):
 //   - Camera / DCIM / Cámara ............................ «Cámara»
-//   - WhatsApp Images|Video|… / .../com.whatsapp/... .... «WhatsApp»
+//   - WhatsApp Images|Video|… / .../WhatsApp/.../Sent ... «WhatsApp» (en cualquier tramo de la ruta)
 //   - Screenshots / Capturas ............................ «Capturas»
 //   - Download(s) / Descargas ........................... «Descargas»
-//   - Telegram .......................................... «Telegram»
+//   - Telegram (en cualquier tramo de la ruta) .......... «Telegram»
 //   - Instagram / Signal / Messenger / Facebook ......... su nombre (análogos)
+//   - Pictures / Movies (sueltas en la carpeta general) . «Imágenes» / «Vídeos»
 //   - vacío ............................................. «Importadas» (sin procedencia conocida)
 //   - cualquier otra carpeta ............................ su propio nombre, capitalizado
 //
@@ -37,13 +38,14 @@ func NormalizarOrigen(bruto string) string {
 	switch {
 	case l == "camera" || l == "camara" || l == "cámara" || l == "dcim":
 		return "Cámara"
-	case strings.Contains(l, "whatsapp") || strings.Contains(completa, "com.whatsapp"):
+	case strings.Contains(completa, "whatsapp"):
+		// En cualquier tramo de la ruta: «…/WhatsApp/Media/WhatsApp Images/Sent» se llama «Sent».
 		return "WhatsApp"
 	case strings.HasPrefix(l, "screenshot") || l == "screen shots" || strings.Contains(l, "captura"):
 		return "Capturas"
 	case l == "download" || l == "downloads" || l == "descargas":
 		return "Descargas"
-	case strings.Contains(l, "telegram") || strings.Contains(completa, "org.telegram"):
+	case strings.Contains(completa, "telegram"):
 		return "Telegram"
 	case strings.Contains(l, "instagram"):
 		return "Instagram"
@@ -53,6 +55,10 @@ func NormalizarOrigen(bruto string) string {
 		return "Messenger"
 	case strings.Contains(l, "facebook"):
 		return "Facebook"
+	case l == "pictures" || l == "imágenes" || l == "imagenes":
+		return "Imágenes"
+	case l == "movies" || l == "vídeos" || l == "videos":
+		return "Vídeos"
 	}
 	return capitalizar(nombre)
 }
