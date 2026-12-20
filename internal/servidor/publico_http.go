@@ -12,16 +12,19 @@
 package servidor
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"os"
 	"strconv"
 	"time"
 
+	"hispanube/internal/albumes"
 	"hispanube/internal/cola"
 	"hispanube/internal/compartir"
 	"hispanube/internal/fotos"
 	"hispanube/internal/limpia"
+	"hispanube/internal/usuarios"
 )
 
 // cabeceras comunes de todo lo público (que no lo indexen ni lo cacheen intermediarios).
@@ -57,7 +60,39 @@ func (s *Servidor) enlaceDeRuta(w http.ResponseWriter, r *http.Request) *compart
 		http.NotFound(w, r) // 404 uniforme: no revela si existió, caducó o fue revocado
 		return nil
 	}
+	// N-17: en UN solo sitio para los CUATRO tipos de recurso (foto, álbum, carpeta, fichero): si
+	// lo compartido está en la papelera (o su dueño está deshabilitado), el enlace muere en 404
+	// mientras tanto. Antes una carpeta borrada seguía respondiendo 200 (nombre, zip vacío…).
+	if !s.recursoCompartidoVivo(r.Context(), e) {
+		s.cabecerasPublicas(w)
+		http.NotFound(w, r)
+		return nil
+	}
 	return e
+}
+
+// recursoCompartidoVivo indica si el recurso de un enlace público sigue «vivo»: su dueño está
+// habilitado y el recurso no está en la papelera (ni borrado). Centraliza la comprobación de los
+// cuatro tipos para que ningún handler público se olvide de mirarlo.
+func (s *Servidor) recursoCompartidoVivo(ctx context.Context, e *compartir.EnlacePublico) bool {
+	if u, _ := usuarios.ObtenerPorID(ctx, s.bd, e.UsuarioID); u == nil || !u.Habilitado {
+		return false
+	}
+	switch e.TipoRecurso {
+	case compartir.RecursoFoto:
+		f, _ := fotos.ObtenerCualquiera(ctx, s.bd, e.RecursoID)
+		return f != nil && !f.Borrado
+	case compartir.RecursoAlbum:
+		a, _ := albumes.Obtener(ctx, s.bd, e.RecursoID, e.UsuarioID)
+		return a != nil
+	case compartir.RecursoCarpeta:
+		c, _ := s.almacenArchivos().ObtenerCarpetaCualquiera(ctx, e.RecursoID)
+		return c != nil // ObtenerCarpetaCualquiera filtra borrado=0
+	case compartir.RecursoFichero:
+		f, _ := s.almacenArchivos().ObtenerCualquiera(ctx, e.RecursoID)
+		return f != nil // ObtenerCualquiera filtra borrado=0
+	}
+	return false
 }
 
 // --- Página del enlace -----------------------------------------------------------------------

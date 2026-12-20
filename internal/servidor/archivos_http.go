@@ -462,7 +462,7 @@ func (s *Servidor) apiArchSubidaIniciarHandler(w http.ResponseWriter, r *http.Re
 	}
 	ent.Hash = strings.TrimSpace(strings.ToLower(ent.Hash))
 	ent.Nombre = filepath.Base(ent.Nombre)
-	if len(ent.Hash) != 64 {
+	if !esHashHex64(ent.Hash) { // N-21: sha256 en hex, no solo 64 de largo
 		escribirJSON(w, http.StatusBadRequest, map[string]string{"error": "hash no válido"})
 		return
 	}
@@ -481,11 +481,12 @@ func (s *Servidor) apiArchSubidaIniciarHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Cuota (el contenido es nuevo).
-	if s.cuotaSupera(r.Context(), u, ent.Tamano) {
-		escribirJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
-			"error": "se ha alcanzado el límite de espacio de tu cuenta"})
-		return
+	// Subida NUEVA: tope de subidas abiertas + cuota (que ya cuenta las subidas a medias). Al
+	// reanudar la misma (mismo hash) no se vuelve a limitar ni a contar su tamaño (N-20).
+	if existe, _ := s.almacenSubidas().PorHash(r.Context(), u.ID, ent.Hash); existe == nil {
+		if !s.permiteNuevaSubida(w, r, u, ent.Tamano) {
+			return
+		}
 	}
 
 	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, 0)

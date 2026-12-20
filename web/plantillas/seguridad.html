@@ -31,7 +31,7 @@
         <input type="text" name="codigo" autocomplete="one-time-code" autocapitalize="characters" required>
         <button type="submit" class="boton-sec">Generar códigos nuevos</button>
       </form>
-      <form method="post" action="{{.Prefijo}}/seguridad/2fa/desactivar" class="form-admin" onsubmit="return confirm('¿Seguro que quieres desactivar el segundo factor?')">
+      <form method="post" action="{{.Prefijo}}/seguridad/2fa/desactivar" class="form-admin" data-confirmar="¿Seguro que quieres desactivar el segundo factor?">
         <input type="hidden" name="_csrf" value="{{.CSRF}}">
         <label>Para desactivar el segundo factor, teclea un código actual:</label>
         <input type="text" name="codigo" autocomplete="one-time-code" autocapitalize="characters" required>
@@ -110,7 +110,7 @@
           <td>
             {{if .Revocada}}<span class="sub">revocada</span>
             {{else}}
-            <form method="post" action="{{$.Prefijo}}/seguridad/app/{{.ID}}/revocar" onsubmit="return confirm('¿Revocar esta contraseña de aplicación? El dispositivo que la use dejará de sincronizar.')">
+            <form method="post" action="{{$.Prefijo}}/seguridad/app/{{.ID}}/revocar" data-confirmar="¿Revocar esta contraseña de aplicación? El dispositivo que la use dejará de sincronizar.">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button type="submit" class="boton-sec peligro">Revocar</button>
             </form>
@@ -154,7 +154,7 @@
         <input type="hidden" name="_csrf" value="{{.CSRF}}">
         <button type="submit" class="boton-sec">Cerrar las demás sesiones</button>
       </form>
-      <form method="post" action="{{.Prefijo}}/seguridad/sesiones/cerrar-todas" onsubmit="return confirm('¿Cerrar TODAS las sesiones (también esta) y desconectar todos los móviles?')">
+      <form method="post" action="{{.Prefijo}}/seguridad/sesiones/cerrar-todas" data-confirmar="¿Cerrar TODAS las sesiones (también esta) y desconectar todos los móviles?">
         <input type="hidden" name="_csrf" value="{{.CSRF}}">
         <button type="submit" class="boton-sec peligro">Cerrar todas (salir en todas partes)</button>
       </form>
@@ -173,7 +173,7 @@
           <td>
             {{if .Revocado}}<span class="sub">desconectado</span>
             {{else}}
-            <form method="post" action="{{$.Prefijo}}/seguridad/tokens/{{.ID}}/revocar" onsubmit="return confirm('¿Desconectar este móvil? Dejará de copiar fotos hasta que vuelva a entrar.')">
+            <form method="post" action="{{$.Prefijo}}/seguridad/tokens/{{.ID}}/revocar" data-confirmar="¿Desconectar este móvil? Dejará de copiar fotos hasta que vuelva a entrar.">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button type="submit" class="boton-sec peligro">Desconectar</button>
             </form>

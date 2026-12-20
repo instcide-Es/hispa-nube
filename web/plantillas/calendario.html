@@ -31,7 +31,7 @@
       </div>
       <div class="fa-acciones">
         <a href="{{$.Prefijo}}/calendario/{{.ID}}/editar" class="boton-sec">Editar</a>
-        <form method="post" action="{{$.Prefijo}}/calendario/{{.ID}}/borrar" onsubmit="return confirm('¿Borrar este evento?')">
+        <form method="post" action="{{$.Prefijo}}/calendario/{{.ID}}/borrar" data-confirmar="¿Borrar este evento?">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec peligro">Borrar</button>
         </form>

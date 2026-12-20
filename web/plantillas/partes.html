@@ -48,8 +48,9 @@
 
 {{define "pie"}}
 <footer class="pie">
-  <p>Hispa Nube · versión {{.Version}} · tu nube propia, en casa</p>
+  <p>Hispa Nube{{if .Version}} · versión {{.Version}}{{end}} · tu nube propia, en casa</p>
 </footer>
+<script src="{{.Prefijo}}/estaticos/base.js"></script>
 </body>
 </html>
 {{end}}

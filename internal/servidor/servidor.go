@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.3"
+const Version = "0.7.4"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -169,8 +169,22 @@ func (s *Servidor) mantenimiento(ctx context.Context) {
 			s.frenoPublicoDescarga.Limpiar()
 			s.limpiarPendientes2FA()
 			s.purgarCachePublico()
+			s.podarSubidasAbandonadas(ctx)
 			s.tareasPeriodicas(ctx)
 		}
+	}
+}
+
+// podarSubidasAbandonadas borra las subidas a medias que llevan mucho sin tocarse (N-20): libera
+// los temporales del disco y el hueco de cuota/número que ocupaban.
+func (s *Servidor) podarSubidasAbandonadas(ctx context.Context) {
+	n, err := s.almacenSubidas().PodarAntiguas(ctx, time.Now().Add(-48*time.Hour))
+	if err != nil {
+		s.registro.Error("podar subidas abandonadas", "error", err)
+		return
+	}
+	if n > 0 {
+		s.registro.Info("subidas abandonadas podadas", "cuantas", n)
 	}
 }
 
@@ -487,7 +501,7 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 // solo del propio servidor: así no rompe las galerías ni los visores (todo es del mismo origen).
 func (s *Servidor) conCabecerasSeguridad(siguiente http.Handler) http.Handler {
 	const csp = "default-src 'self'; " +
-		"script-src 'self' 'unsafe-inline'; " +
+		"script-src 'self'; " + // N-19: sin 'unsafe-inline'; los scripts van en ficheros de /estaticos
 		"style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob:; " +
 		"media-src 'self' blob:; " +
@@ -581,8 +595,14 @@ func csrfActual(r *http.Request) string {
 
 // datosBase devuelve los datos comunes a todas las páginas (prefijo, usuario, CSRF).
 func (s *Servidor) datosBase(r *http.Request) map[string]any {
+	// La versión solo se enseña a quien está en local/LAN (como /salud). A un visitante de fuera
+	// —sobre todo en las páginas públicas sin cuenta— no se le dice qué versión corre (N-18).
+	version := ""
+	if esLocalOLan(ipCliente(r)) {
+		version = Version
+	}
 	d := map[string]any{
-		"Version": Version,
+		"Version": version,
 		"Prefijo": s.prefijo(r),
 		"CSRF":    csrfActual(r),
 	}

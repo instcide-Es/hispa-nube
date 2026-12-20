@@ -176,6 +176,47 @@ func (a Almacen) Cerrar(ctx context.Context, s *Subida) {
 	_ = os.Remove(s.RutaTmp)
 }
 
+// ResumenAbiertas devuelve cuántas subidas a medias tiene el usuario y la suma de sus tamaños
+// DECLARADOS. Sirve para que las subidas a medias cuenten para la cuota y para limitar cuántas
+// puede tener abiertas a la vez (N-20): si no, se podrían abrir muchas con hashes distintos y
+// llenar el disco de temporales sin que cuenten para nada.
+func (a Almacen) ResumenAbiertas(ctx context.Context, usuarioID int64) (n int, bytes int64, err error) {
+	err = a.BD.QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(SUM(tamano),0) FROM subidas WHERE usuario_id = ?`, usuarioID).
+		Scan(&n, &bytes)
+	return n, bytes, err
+}
+
+// PodarAntiguas borra las subidas a medias que no se tocan desde antes de «limite» (abandonadas),
+// quitando su fila y su temporal. Devuelve cuántas podó. Se llama en el mantenimiento periódico.
+func (a Almacen) PodarAntiguas(ctx context.Context, limite time.Time) (int, error) {
+	corte := limite.UTC().Format(time.RFC3339)
+	filas, err := a.BD.QueryContext(ctx,
+		`SELECT id, ruta_tmp FROM subidas WHERE actualizada < ?`, corte)
+	if err != nil {
+		return 0, err
+	}
+	type aborto struct{ id, ruta string }
+	var lista []aborto
+	for filas.Next() {
+		var x aborto
+		if err := filas.Scan(&x.id, &x.ruta); err != nil {
+			filas.Close()
+			return 0, err
+		}
+		lista = append(lista, x)
+	}
+	filas.Close()
+	n := 0
+	for _, x := range lista {
+		if _, err := a.BD.ExecContext(ctx, `DELETE FROM subidas WHERE id = ?`, x.id); err == nil {
+			_ = os.Remove(x.ruta)
+			n++
+		}
+	}
+	return n, nil
+}
+
 // --- Ayudantes ---------------------------------------------------------------------------------
 
 func escanear(fila *sql.Row) (*Subida, error) {

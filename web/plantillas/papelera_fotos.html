@@ -9,7 +9,7 @@
   </div>
 
   {{if .Fotos}}
-  <form method="post" action="{{.Prefijo}}/papelera-fotos/vaciar" onsubmit="return confirm('¿Vaciar la papelera de fotos? Esto borra DEFINITIVAMENTE todas estas fotos.')" class="herramientas">
+  <form method="post" action="{{.Prefijo}}/papelera-fotos/vaciar" data-confirmar="¿Vaciar la papelera de fotos? Esto borra DEFINITIVAMENTE todas estas fotos." class="herramientas">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
   </form>
@@ -23,7 +23,7 @@
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec">♻️ Restaurar</button>
         </form>
-        <form method="post" action="{{$.Prefijo}}/foto/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE esta foto?')">
+        <form method="post" action="{{$.Prefijo}}/foto/{{.ID}}/purgar" data-confirmar="¿Borrar DEFINITIVAMENTE esta foto?">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec peligro">Borrar del todo</button>
         </form>

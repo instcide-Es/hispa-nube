@@ -100,7 +100,7 @@
           {{end}}
 
           {{if .U.TotpActivo}}
-          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/quitar-2fa" onsubmit="return confirm('¿Quitar el segundo factor a esta cuenta? Podrá entrar solo con la contraseña (úsalo si ha perdido el móvil).')">
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/quitar-2fa" data-confirmar="¿Quitar el segundo factor a esta cuenta? Podrá entrar solo con la contraseña (úsalo si ha perdido el móvil).">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">
             <button type="submit" class="boton-sec">Quitar segundo factor</button>
           </form>

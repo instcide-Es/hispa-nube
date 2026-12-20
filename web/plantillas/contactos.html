@@ -32,7 +32,7 @@
       </div>
       <div class="fa-acciones">
         <a href="{{$.Prefijo}}/contactos/{{.ID}}/editar" class="boton-sec">Editar</a>
-        <form method="post" action="{{$.Prefijo}}/contactos/{{.ID}}/borrar" onsubmit="return confirm('¿Borrar este contacto?')">
+        <form method="post" action="{{$.Prefijo}}/contactos/{{.ID}}/borrar" data-confirmar="¿Borrar este contacto?">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec peligro">Borrar</button>
         </form>

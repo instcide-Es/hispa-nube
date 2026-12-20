@@ -9,7 +9,7 @@
   {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
 
   {{if .Grupos}}
-  <form method="post" action="{{.Prefijo}}/repetidas/borrar" onsubmit="return confirm('¿Enviar las fotos marcadas a la papelera?')">
+  <form method="post" action="{{.Prefijo}}/repetidas/borrar" data-confirmar="¿Enviar las fotos marcadas a la papelera?">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera</button></p>
     {{range $i, $g := .Grupos}}

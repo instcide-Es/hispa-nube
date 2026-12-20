@@ -25,7 +25,7 @@
       <span class="arch-principal"><span class="arch-icono">🕓</span><span class="arch-nombre">{{.FechaTxt}}</span><span class="arch-detalle">{{.TamanoTxt}}</span></span>
       <div class="menu-acciones">
         <a class="boton-sec" href="{{$.Prefijo}}/archivos/version/{{.ID}}/descargar">⬇️ Descargar</a>
-        <form method="post" action="{{$.Prefijo}}/archivos/version/{{.ID}}/restaurar" onsubmit="return confirm('¿Restaurar esta versión? La versión actual se guardará también como versión.')">
+        <form method="post" action="{{$.Prefijo}}/archivos/version/{{.ID}}/restaurar" data-confirmar="¿Restaurar esta versión? La versión actual se guardará también como versión.">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec">♻️ Restaurar esta versión</button>
         </form>

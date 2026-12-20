@@ -35,12 +35,19 @@ func (s *Servidor) usoTotalBytes(ctx context.Context, usuarioID int64) int64 {
 	return uf + ua
 }
 
-// cuotaSupera indica si guardar nuevosBytes dejaría al usuario por encima de su cuota.
-// Devuelve false si no hay límite.
+// bytesSubidasAbiertas suma los tamaños DECLARADOS de las subidas a medias del usuario, para que
+// cuenten también para la cuota (N-20): así no se puede reservar espacio abriendo muchas subidas.
+func (s *Servidor) bytesSubidasAbiertas(ctx context.Context, usuarioID int64) int64 {
+	_, bytes, _ := s.almacenSubidas().ResumenAbiertas(ctx, usuarioID)
+	return bytes
+}
+
+// cuotaSupera indica si guardar nuevosBytes dejaría al usuario por encima de su cuota. Cuenta lo
+// ya guardado (fotos + archivos) Y lo reservado por subidas a medias. Devuelve false si no hay límite.
 func (s *Servidor) cuotaSupera(ctx context.Context, u *usuarios.Usuario, nuevosBytes int64) bool {
 	lim := s.cuotaBytes(u)
 	if lim <= 0 {
 		return false
 	}
-	return s.usoTotalBytes(ctx, u.ID)+nuevosBytes > lim
+	return s.usoTotalBytes(ctx, u.ID)+s.bytesSubidasAbiertas(ctx, u.ID)+nuevosBytes > lim
 }

@@ -79,7 +79,7 @@
             </select>
             <button type="submit" class="boton-sec">Mover aquí</button>
           </form>
-          <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/borrar" onsubmit="return confirm('¿Enviar esta carpeta a la papelera?')">
+          <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/borrar" data-confirmar="¿Enviar esta carpeta a la papelera?">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">
             <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
             <button type="submit" class="boton-sec peligro">🗑️ Enviar a la papelera</button>
@@ -136,7 +136,7 @@
             </select>
             <button type="submit" class="boton-sec">Mover aquí</button>
           </form>
-          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/borrar" onsubmit="return confirm('¿Enviar este archivo a la papelera?')">
+          <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/borrar" data-confirmar="¿Enviar este archivo a la papelera?">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">
             <input type="hidden" name="volver_a" value="{{$.CarpetaID}}">
             <button type="submit" class="boton-sec peligro">🗑️ Enviar a la papelera</button>

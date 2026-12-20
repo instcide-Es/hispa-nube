@@ -43,6 +43,40 @@ const ctxTokenID claveCtx = "token_app_id"
 // topeTrozo limita cuánto se acepta en un solo PUT (defensa; la app sube en trozos pequeños).
 const topeTrozo = 64 << 20 // 64 MiB
 
+// maxSubidasAbiertas es cuántas subidas a medias puede tener un usuario a la vez (N-20): evita que
+// se abran muchas con hashes distintos para ocupar temporales/cuota sin terminar ninguna.
+const maxSubidasAbiertas = 10
+
+// esHashHex64 valida que un hash sea sha256 en hexadecimal (64 caracteres 0-9a-f). (N-21)
+func esHashHex64(h string) bool {
+	if len(h) != 64 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		c := h[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// permiteNuevaSubida comprueba, para una subida NUEVA, el tope de subidas abiertas y la cuota (que
+// ya cuenta las subidas a medias). Si no cabe, ya ha respondido y devuelve false. (N-20)
+func (s *Servidor) permiteNuevaSubida(w http.ResponseWriter, r *http.Request, u *usuarios.Usuario, tamano int64) bool {
+	if n, _, _ := s.almacenSubidas().ResumenAbiertas(r.Context(), u.ID); n >= maxSubidasAbiertas {
+		escribirJSON(w, http.StatusTooManyRequests, map[string]string{
+			"error": "tienes demasiadas subidas a medias; termínalas o espera a que se cierren antes de empezar otra"})
+		return false
+	}
+	if s.cuotaSupera(r.Context(), u, tamano) {
+		escribirJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
+			"error": "se ha alcanzado el límite de espacio de tu cuenta"})
+		return false
+	}
+	return true
+}
+
 // conAPIAuth exige un token «Bearer» válido. Sin él, responde 401 JSON. Pone el usuario y el id
 // del token en el contexto.
 func (s *Servidor) conAPIAuth(h http.HandlerFunc) http.Handler {
@@ -181,12 +215,16 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 
 func (s *Servidor) apiYoHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
-	escribirJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"usuario":  u.Usuario,
 		"nombre":   u.Nombre,
 		"es_admin": u.EsAdmin,
-		"version":  Version,
-	})
+	}
+	// La versión solo a quien está en local/LAN (N-18): la app, que entra desde fuera, no la recibe.
+	if esLocalOLan(ipCliente(r)) {
+		resp["version"] = Version
+	}
+	escribirJSON(w, http.StatusOK, resp)
 }
 
 func (s *Servidor) apiSalirAppHandler(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +301,7 @@ func (s *Servidor) apiSubidaIniciarHandler(w http.ResponseWriter, r *http.Reques
 	}
 	ent.Hash = strings.TrimSpace(strings.ToLower(ent.Hash))
 	ent.Nombre = filepath.Base(ent.Nombre)
-	if len(ent.Hash) != 64 {
+	if !esHashHex64(ent.Hash) { // N-21: el hash debe ser sha256 en hex, no solo tener 64 de largo
 		escribirJSON(w, http.StatusBadRequest, map[string]string{"error": "hash no válido"})
 		return
 	}
@@ -284,11 +322,13 @@ func (s *Servidor) apiSubidaIniciarHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Cuota: que ni los usuarios dados de alta llenen el disco.
-	if s.cuotaSupera(r.Context(), u, ent.Tamano) {
-		escribirJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
-			"error": "se ha alcanzado el límite de espacio de tu cuenta"})
-		return
+	// Si es una subida NUEVA (no una que se reanuda), limitar cuántas abiertas a la vez y
+	// comprobar la cuota (que ya cuenta las subidas a medias). Al reanudar, ni se limita ni se
+	// vuelve a sumar su tamaño (N-20).
+	if existe, _ := s.almacenSubidas().PorHash(r.Context(), u.ID, ent.Hash); existe == nil {
+		if !s.permiteNuevaSubida(w, r, u, ent.Tamano) {
+			return
+		}
 	}
 
 	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, ent.TomadaMS)

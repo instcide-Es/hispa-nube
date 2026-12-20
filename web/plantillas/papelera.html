@@ -9,7 +9,7 @@
   {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
 
   {{if or .Carpetas .Archivos}}
-  <form method="post" action="{{.Prefijo}}/papelera/vaciar" onsubmit="return confirm('¿Vaciar la papelera? Esto borra DEFINITIVAMENTE todo lo que hay aquí.')" class="herramientas">
+  <form method="post" action="{{.Prefijo}}/papelera/vaciar" data-confirmar="¿Vaciar la papelera? Esto borra DEFINITIVAMENTE todo lo que hay aquí." class="herramientas">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
   </form>
@@ -26,7 +26,7 @@
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec">♻️ Restaurar</button>
         </form>
-        <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE esta carpeta y todo lo que contiene?')">
+        <form method="post" action="{{$.Prefijo}}/archivos/carpeta/{{.ID}}/purgar" data-confirmar="¿Borrar DEFINITIVAMENTE esta carpeta y todo lo que contiene?">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec peligro">Borrar del todo</button>
         </form>
@@ -47,7 +47,7 @@
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec">♻️ Restaurar</button>
         </form>
-        <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/purgar" onsubmit="return confirm('¿Borrar DEFINITIVAMENTE este archivo?')">
+        <form method="post" action="{{$.Prefijo}}/archivos/{{.ID}}/purgar" data-confirmar="¿Borrar DEFINITIVAMENTE este archivo?">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
           <button type="submit" class="boton-sec peligro">Borrar del todo</button>
         </form>
