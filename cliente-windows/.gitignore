@@ -1,0 +1,4 @@
+# Los .exe compilados llevan dentro la dirección de la nube: no van al repositorio.
+/salida/
+# Recursos de Windows generados por compilar.sh (icono, manifiesto, versión).
+*.syso
