@@ -178,6 +178,52 @@ func ContarPapelera(ctx context.Context, bd *sql.DB, usuarioID int64) (int, erro
 	return n, err
 }
 
+// --- Sincronización del borrado hacia el móvil (servicio de sincronización) -------------------
+
+// BorradaApp es una foto que el usuario ha mandado a la PAPELERA en la web, expuesta a la app para
+// que esta pueda SINCRONIZAR el borrado: limpiar del teléfono la copia LOCAL de esa foto (la nube
+// la CONSERVA en la papelera). Lleva la identidad ESTABLE del contenido —el hash sha256— para que
+// la app sepa qué fichero del carrete corresponde, más el id y cuándo se borró (informativo).
+type BorradaApp struct {
+	ID        int64
+	Hash      string
+	Nombre    string
+	BorradoEn time.Time
+}
+
+// topeBorradasApp acota la respuesta de FotosBorradasApp: una papelera enorme no debe devolver una
+// respuesta sin fin. La app coteja por hash lo que quepa; la papelera no suele ser grande.
+const topeBorradasApp = 20000
+
+// FotosBorradasApp devuelve las fotos del usuario que están en la PAPELERA (borrado = 1), con su
+// hash (identidad estable del contenido). El servidor NO borra nada: solo EXPONE lo que el usuario
+// mandó a la papelera en la web, para que la app —si el usuario activó «Sincronizar borrados»— las
+// coteje por hash con el carrete y limpie del teléfono la copia local de las que ya están a salvo
+// en la nube. Como solo aparecen las que SIGUEN en la nube (en la papelera), cotejar por hash ya
+// garantiza que lo que la app quite del móvil está guardado arriba; lo PURGADO (que ya no está en
+// la nube) no sale aquí, así que nunca se propone quitar del teléfono algo que no esté a salvo.
+func FotosBorradasApp(ctx context.Context, bd *sql.DB, usuarioID int64) ([]BorradaApp, error) {
+	filas, err := bd.QueryContext(ctx,
+		`SELECT id, hash, nombre_original, borrado_en
+		   FROM fotos WHERE usuario_id = ? AND borrado = 1
+		  ORDER BY borrado_en DESC, id DESC LIMIT ?`, usuarioID, topeBorradasApp)
+	if err != nil {
+		return nil, err
+	}
+	defer filas.Close()
+	var out []BorradaApp
+	for filas.Next() {
+		var b BorradaApp
+		var borradoEn string
+		if err := filas.Scan(&b.ID, &b.Hash, &b.Nombre, &borradoEn); err != nil {
+			return nil, err
+		}
+		b.BorradoEn, _ = time.Parse(time.RFC3339, borradoEn)
+		out = append(out, b)
+	}
+	return out, filas.Err()
+}
+
 // CaducadasEnPapelera lista (id, hash, ruta, usuario) de las fotos cuya estancia en la papelera ya
 // supera «dias», para el barrido automático. dias <= 0 ⇒ no se vacía nada.
 type FotoCaducada struct {

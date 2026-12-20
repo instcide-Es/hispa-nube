@@ -133,6 +133,67 @@ func TestBorrarVarios(t *testing.T) {
 	}
 }
 
+// Sincronización del borrado hacia el móvil: FotosBorradasApp expone SOLO las fotos del usuario
+// que están en la papelera (borrado = 1), con su hash e id, nunca las activas ni las de otro.
+func TestFotosBorradasApp(t *testing.T) {
+	bd := bdPrueba(t)
+	ctx := context.Background()
+	activa := meterFoto(t, bd, 1, "activa", "2026-01-01T10:00:00Z", "exif", "Cámara")
+	borr1 := meterFoto(t, bd, 1, "borr1", "2026-01-02T10:00:00Z", "exif", "Cámara")
+	borr2 := meterFoto(t, bd, 1, "borr2", "2026-01-03T10:00:00Z", "exif", "WhatsApp")
+	ajenaBorrada := meterFoto(t, bd, 2, "ajena", "2026-01-01T10:00:00Z", "exif", "Cámara")
+
+	if err := Borrar(ctx, bd, borr1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := Borrar(ctx, bd, borr2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := Borrar(ctx, bd, ajenaBorrada, 2); err != nil {
+		t.Fatal(err)
+	}
+
+	lista, err := FotosBorradasApp(ctx, bd, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lista) != 2 {
+		t.Fatalf("esperaba 2 borradas del usuario 1, hay %d: %+v", len(lista), lista)
+	}
+	porHash := map[string]BorradaApp{}
+	for _, b := range lista {
+		porHash[b.Hash] = b
+	}
+	if _, ok := porHash["borr1"]; !ok {
+		t.Fatalf("falta borr1: %+v", lista)
+	}
+	if b, ok := porHash["borr2"]; !ok || b.Nombre != "borr2.jpg" {
+		t.Fatalf("borr2 mal: %+v", lista)
+	}
+	if _, ok := porHash["activa"]; ok {
+		t.Fatalf("una foto ACTIVA no debe salir como borrada")
+	}
+	if _, ok := porHash["ajena"]; ok {
+		t.Fatalf("la borrada de OTRO usuario no debe salir")
+	}
+	// El id es estable y > 0 (identidad junto al hash).
+	for _, b := range lista {
+		if b.ID <= 0 {
+			t.Fatalf("id no válido: %+v", b)
+		}
+	}
+	_ = activa
+
+	// Al restaurar una, deja de aparecer (la nube ya no la tiene borrada).
+	if err := Restaurar(ctx, bd, borr1, 1); err != nil {
+		t.Fatal(err)
+	}
+	lista2, err := FotosBorradasApp(ctx, bd, 1)
+	if err != nil || len(lista2) != 1 || lista2[0].Hash != "borr2" {
+		t.Fatalf("tras restaurar: %+v err=%v", lista2, err)
+	}
+}
+
 // El arreglo de la hora de pared: toca solo las de fecha «archivo», una sola vez, con el horario de
 // verano e invierno de casa.
 func TestCorregirHoraDePared(t *testing.T) {

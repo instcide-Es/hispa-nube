@@ -33,6 +33,9 @@ class ApiClienteTest {
     /** Decide la respuesta (código y cuerpo) a una petición, como haría el servidor. */
     private fun responder(ruta: String, cuerpo: String): Pair<Int, String> = when {
         ruta == "/api/v1/tiene" -> Pair(200, """{"tiene":[]}""")
+        ruta == "/api/v1/borradas" -> Pair(200,
+            """{"borradas":[{"id":1,"hash":"aa","nombre":"a.jpg","borrado_en":"2026-01-01T00:00:00Z"},""" +
+                """{"id":2,"hash":"bb","nombre":"b.jpg","borrado_en":"2026-01-02T00:00:00Z"}]}""")
         ruta == "/api/v1/subida/iniciar" -> {
             ultimoCuerpoIniciar = cuerpo
             val nombre = Regex("\"nombre\":\"([^\"]+)\"").find(cuerpo)!!.groupValues[1]
@@ -101,6 +104,11 @@ class ApiClienteTest {
     @After fun parar() { srv.close() }
 
     private fun iniciar(nombre: String) = api.subidaIniciar("h", nombre, 10, 1, "Camera")
+
+    @Test fun lasBorradasLleganComoConjuntoDeHashes() {
+        val hs = api.borradasEnWeb()
+        assertEquals(setOf("aa", "bb"), hs)
+    }
 
     @Test fun mandaElOrigenAlIniciar() {
         api.subidaIniciar("h", "foto.jpg", 10, 1, "WhatsApp Images")

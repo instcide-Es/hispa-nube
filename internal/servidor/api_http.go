@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"hispanube/internal/ajustes"
+	"hispanube/internal/fotos"
 	"hispanube/internal/medios"
 	"hispanube/internal/subidas"
 	"hispanube/internal/tokensapp"
@@ -254,6 +255,33 @@ func (s *Servidor) apiResumenHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	escribirJSON(w, http.StatusOK, map[string]any{"en_nube": n, "bytes": bytes})
+}
+
+// apiBorradasHandler expone las fotos que el usuario ha BORRADO en la web (están en la papelera).
+// Es la pieza de servidor del SERVICIO DE SINCRONIZACIÓN DE BORRADOS: la app, SOLO si el usuario
+// activó «Sincronizar borrados», pregunta por aquí, coteja por hash con el carrete y limpia del
+// teléfono la copia local de las fotos que el usuario borró en la web y que ya están a salvo en la
+// nube. La nube NO borra nada: las fotos siguen en la papelera (recuperables), solo se libera la
+// copia local del móvil. Como aquí solo salen las que siguen en la nube (borrado = 1), nunca se
+// propone quitar del teléfono algo que ya no esté guardado arriba.
+func (s *Servidor) apiBorradasHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	borradas, err := fotos.FotosBorradasApp(r.Context(), s.bd, u.ID)
+	if err != nil {
+		s.registro.Error("borradas de la nube para la app", "error", err)
+		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo leer"})
+		return
+	}
+	lista := make([]map[string]any, 0, len(borradas))
+	for _, b := range borradas {
+		lista = append(lista, map[string]any{
+			"id":         b.ID,
+			"hash":       b.Hash,
+			"nombre":     b.Nombre,
+			"borrado_en": b.BorradoEn.UTC().Format(time.RFC3339),
+		})
+	}
+	escribirJSON(w, http.StatusOK, map[string]any{"borradas": lista})
 }
 
 // --- Dedupe por hash -------------------------------------------------------------------------

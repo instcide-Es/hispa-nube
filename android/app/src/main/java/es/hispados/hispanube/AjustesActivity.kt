@@ -39,6 +39,7 @@ class AjustesActivity : AppCompatActivity() {
     private lateinit var bEntrar: Button
     private lateinit var bSalir: Button
     private lateinit var cWifi: CheckBox
+    private lateinit var cSincBorrados: CheckBox
     private lateinit var cont: LinearLayout
     private lateinit var pBar: ProgressBar
     private lateinit var bQr: Button
@@ -61,6 +62,7 @@ class AjustesActivity : AppCompatActivity() {
         bEntrar = findViewById(R.id.boton_entrar)
         bSalir = findViewById(R.id.boton_salir)
         cWifi = findViewById(R.id.solo_wifi)
+        cSincBorrados = findViewById(R.id.sinc_borrados)
         cont = findViewById(R.id.carpetas)
         pBar = findViewById(R.id.progreso)
         bQr = findViewById(R.id.boton_qr)
@@ -70,6 +72,19 @@ class AjustesActivity : AppCompatActivity() {
         // que escribirla: así el botón «Entrar» ya funciona sin más pasos.
         eUrl.setText(Ajustes.servidorEfectivo)
         cWifi.isChecked = Ajustes.soloWifi
+        cSincBorrados.isChecked = Ajustes.sincronizarBorrados
+        // El diálogo de borrado del sistema (para quitar fotos) es Android 11+: en móviles más
+        // viejos se avisa y no se puede activar.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            cSincBorrados.isEnabled = false
+            cSincBorrados.isChecked = false
+            val aviso = TextView(this)
+            aviso.text = getString(R.string.sinc_borrados_solo_android11)
+            aviso.textSize = 15f
+            (cSincBorrados.parent as LinearLayout).addView(
+                aviso, (cSincBorrados.parent as LinearLayout).indexOfChild(cSincBorrados) + 1
+            )
+        }
 
         bEntrar.setOnClickListener { entrar() }
         bSalir.setOnClickListener { salir() }
@@ -295,6 +310,9 @@ class AjustesActivity : AppCompatActivity() {
         Ajustes.servidorUrl = eUrl.text.toString()
         val cambiaRed = Ajustes.soloWifi != cWifi.isChecked
         Ajustes.soloWifi = cWifi.isChecked
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Ajustes.sincronizarBorrados = cSincBorrados.isChecked
+        }
         if (checksCarpetas.isNotEmpty()) {
             val sel = checksCarpetas.filter { it.second.isChecked }.map { it.first }.toSet()
             Ajustes.buckets = sel

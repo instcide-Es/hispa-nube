@@ -184,6 +184,26 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
         c.setRequestProperty("Content-Type", "application/json")
     }
 
+    /**
+     * Hashes (sha256) de las fotos que el usuario ha BORRADO en la web (están en la papelera de la
+     * nube). La app las coteja con el carrete para limpiar del teléfono la copia local de lo que ya
+     * está a salvo en la nube. La nube CONSERVA la foto (sigue en la papelera). Solo salen las que
+     * siguen en la nube: lo purgado de verdad no aparece, así que nunca se propone quitar del móvil
+     * algo que ya no esté guardado arriba.
+     */
+    fun borradasEnWeb(): Set<String> {
+        val c = abrir("/api/v1/borradas", "GET")
+        return pedir(c, null) { _, j ->
+            val out = HashSet<String>()
+            val arr = j.optJSONArray("borradas") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val h = arr.optJSONObject(i)?.optString("hash", "").orEmpty().trim()
+                if (h.isNotBlank()) out.add(h)
+            }
+            out
+        }
+    }
+
     /** De una lista de hashes, cuáles ya están en la nube. */
     override fun tiene(hashes: List<String>): Set<String> {
         val c = abrir("/api/v1/tiene", "POST")

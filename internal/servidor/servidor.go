@@ -39,7 +39,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.8.1"
+const Version = "0.8.2"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -323,6 +323,7 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler))         // revoca el token
 	mux.Handle("POST /api/v1/web-entrada", s.conAPIAuth(s.apiWebEntradaHandler)) // pase para abrir la web
 	mux.Handle("GET /api/v1/resumen", s.conAPIAuth(s.apiResumenHandler))         // totales de la nube
+	mux.Handle("GET /api/v1/borradas", s.conAPIAuth(s.apiBorradasHandler))       // qué borró en la web (papelera)
 	mux.Handle("POST /api/v1/tiene", s.conAPIAuth(s.apiTieneHandler))            // ¿tienes estos hashes?
 	mux.Handle("POST /api/v1/subida/iniciar", s.conAPIAuth(s.apiSubidaIniciarHandler))
 	mux.Handle("GET /api/v1/subida/{id}", s.conAPIAuth(s.apiSubidaEstadoHandler))

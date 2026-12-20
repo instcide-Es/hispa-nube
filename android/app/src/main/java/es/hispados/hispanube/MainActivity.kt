@@ -4,16 +4,22 @@
 package es.hispados.hispanube
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
@@ -40,6 +46,48 @@ class MainActivity : AppCompatActivity() {
 
     /** Lo que se quería hacer cuando hubo que pararse a pedir un permiso. */
     private var trasPermisos: (() -> Unit)? = null
+
+    /** Sincronizar borrados: hay una propuesta de borrado en marcha (no lanzar otra a la vez). */
+    private var borradoEnCurso = false
+
+    /** Ids del carrete que se han propuesto al diálogo del sistema (para saber qué pasó al volver). */
+    private var idsPropuestos: List<Long> = emptyList()
+
+    /**
+     * Resultado del diálogo del SISTEMA de borrado (MediaStore.createDeleteRequest). Si la persona
+     * acepta, Android ya ha quitado las fotos del teléfono: se olvidan del registro local y, si
+     * había más de un lote, se sigue con el resto. Si dice que no, se posponen (no se insiste en
+     * bucle). La nube conserva las fotos en todo caso (solo se limpia la copia local).
+     */
+    private val pedirBorrado =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+            val ids = idsPropuestos
+            idsPropuestos = emptyList()
+            borradoEnCurso = false
+            try {
+                val base = BaseLocal(applicationContext)
+                try {
+                    if (res.resultCode == Activity.RESULT_OK) {
+                        base.trasBorrarDelTelefono(ids)
+                        // Un Toast, no el texto de estado: así la confirmación no la tapa el
+                        // refrescar de onResume al volver del diálogo del sistema.
+                        Toast.makeText(
+                            this,
+                            resources.getQuantityString(R.plurals.borrado_hechas, ids.size, ids.size),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        refrescar()
+                        revisarBorradosWeb() // por si quedaban más de un lote
+                    } else {
+                        base.posponerBorrados(ids) // «ahora no»: respetarlo un tiempo
+                    }
+                } finally {
+                    base.close()
+                }
+            } catch (t: Throwable) {
+                // Nunca tumbar la app por la limpieza; la nube conserva las fotos igualmente.
+            }
+        }
 
     private val pedirPermisos =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -106,6 +154,65 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refrescar()
+        revisarBorradosWeb()
+    }
+
+    /**
+     * SERVICIO DE SINCRONIZACIÓN DE BORRADOS (opt-in): si está activado, pregunta a la nube qué
+     * fotos borró el usuario en la web, busca en el carrete las que correspondan (por hash) y estén
+     * a salvo en la nube, y propone quitarlas del teléfono con el diálogo del sistema. Es Android
+     * 11+ (el diálogo MediaStore.createDeleteRequest no existe antes). Todo en segundo plano y sin
+     * molestar: si no hay nada, o falla la red/sesión, no dice nada.
+     */
+    private fun revisarBorradosWeb() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (!Ajustes.sincronizarBorrados || borradoEnCurso) return
+        val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+        if (!sesion || !tienePermisoFotos()) return
+        borradoEnCurso = true
+        lifecycleScope.launch {
+            val candidatos = withContext(Dispatchers.IO) {
+                try { SincronizadorBorrados.candidatos(applicationContext) } catch (t: Throwable) { null }
+            }
+            if (candidatos.isNullOrEmpty()) {
+                borradoEnCurso = false
+                return@launch
+            }
+            proponerBorrado(candidatos.take(LOTE_BORRADO))
+        }
+    }
+
+    /** Enseña, en español y claro, qué va a pasar y pide confirmación antes del diálogo del sistema. */
+    private fun proponerBorrado(lote: List<SincronizadorBorrados.Candidato>) {
+        val n = lote.size
+        val posponer = {
+            try {
+                val b = BaseLocal(applicationContext)
+                try { b.posponerBorrados(lote.map { it.id }) } finally { b.close() }
+            } catch (t: Throwable) { }
+            borradoEnCurso = false
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Quitar del teléfono")
+            .setMessage(resources.getQuantityString(R.plurals.borrado_explicacion, n, n))
+            .setNegativeButton("Ahora no") { _, _ -> posponer() }
+            .setOnCancelListener { posponer() }
+            .setPositiveButton("Quitar del teléfono") { _, _ -> lanzarBorrado(lote) }
+            .show()
+    }
+
+    /** Lanza el diálogo del SISTEMA que pide confirmación para borrar media que no creó la app. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun lanzarBorrado(lote: List<SincronizadorBorrados.Candidato>) {
+        try {
+            idsPropuestos = lote.map { it.id }
+            val pi = MediaStore.createDeleteRequest(contentResolver, lote.map { it.uri })
+            pedirBorrado.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } catch (t: Throwable) {
+            // Si no se pudo lanzar el diálogo, no se borra nada: la nube conserva las fotos.
+            idsPropuestos = emptyList()
+            borradoEnCurso = false
+        }
     }
 
     private fun refrescar() {
@@ -304,5 +411,10 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    companion object {
+        /** Cuántas fotos se proponen a la vez en un diálogo de borrado (el resto, en el siguiente). */
+        const val LOTE_BORRADO = 300
     }
 }

@@ -14,6 +14,7 @@ object Ajustes {
     private const val K_URL = "servidor_url"
     private const val K_SOLO_WIFI = "solo_wifi"
     private const val K_COPIA = "copia_activa"
+    private const val K_SINC_BORRADOS = "sinc_borrados"
     private const val K_BUCKETS = "buckets"
     private const val K_ULT_COPIADAS = "ult_copiadas"
     private const val K_ULT_PENDIENTES = "ult_pendientes"
@@ -41,6 +42,15 @@ object Ajustes {
     var copiaActiva: Boolean
         get() = p(ctxGlobal).getBoolean(K_COPIA, false)
         set(v) { p(ctxGlobal).edit().putBoolean(K_COPIA, v).apply() }
+
+    /**
+     * Sincronizar borrados: lo que el usuario borra en la WEB se quita también de ESTE teléfono
+     * (la nube conserva la foto en la papelera; solo se libera la copia local). Es DESTRUCTIVO en
+     * el móvil, así que viene DESACTIVADO por defecto: el usuario lo activa a propósito, avisado.
+     */
+    var sincronizarBorrados: Boolean
+        get() = p(ctxGlobal).getBoolean(K_SINC_BORRADOS, false)
+        set(v) { p(ctxGlobal).edit().putBoolean(K_SINC_BORRADOS, v).apply() }
 
     /** Ids de las carpetas (álbumes) del móvil que se copian. Vacío = solo la Cámara (auto). */
     var buckets: Set<String>

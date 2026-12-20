@@ -23,4 +23,21 @@
     <string name="bateria_texto">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, pulsa el botón de abajo y elige «Permitir».</string>
     <string name="bateria_boton">Dejar que la copia funcione siempre</string>
     <string name="bateria_ok">La copia puede funcionar siempre (batería permitida).</string>
+
+    <!-- Sincronizar borrados (opt-in): lo que se borra en la web se quita también del teléfono. -->
+    <string name="sinc_borrados_titulo">Sincronizar borrados: lo que borres en la web se quita también de este teléfono</string>
+    <string name="sinc_borrados_desc">Si lo activas, cuando borres una foto en la web, la app te propondrá quitarla también de este teléfono para liberar espacio. La foto se conserva en tu nube (queda en la papelera): solo se quita la copia del móvil. Nunca se borra nada que no esté a salvo en la nube, y Android siempre te pedirá confirmación antes de quitar fotos.</string>
+    <string name="sinc_borrados_solo_android11">Esta opción necesita Android 11 o más nuevo para pedirte confirmación al quitar fotos.</string>
+
+    <!-- Diálogo que explica, antes del diálogo del sistema, qué fotos se van a quitar del teléfono. -->
+    <plurals name="borrado_explicacion">
+        <item quantity="one">Esta 1 foto ya está a salvo en tu nube y se quitará de este teléfono para liberar espacio. En tu nube se conserva (está en la papelera).</item>
+        <item quantity="other">Estas %d fotos ya están a salvo en tu nube y se quitarán de este teléfono para liberar espacio. En tu nube se conservan (están en la papelera).</item>
+    </plurals>
+
+    <!-- Confirmación tras quitarlas del teléfono. -->
+    <plurals name="borrado_hechas">
+        <item quantity="one">Se ha quitado 1 foto de este teléfono. Sigue guardada en tu nube.</item>
+        <item quantity="other">Se han quitado %d fotos de este teléfono. Siguen guardadas en tu nube.</item>
+    </plurals>
 </resources>

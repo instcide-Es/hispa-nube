@@ -26,6 +26,14 @@ GPL-2.0 o posterior).
   entra con otra persona (o en otra nube), la app vuelve a comprobar todas las fotos con la cuenta
   nueva; los hash ya calculados se aprovechan y solo se sube lo que a esa cuenta le falte.
 - Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
+- **Sincronizar borrados** (opcional, DESACTIVADO de fábrica): si lo activas en Ajustes, cuando
+  borres una foto en la **web**, la app te propone quitarla también de **este teléfono** para
+  liberar espacio. La foto **se conserva en tu nube** (queda en la papelera): solo se quita la
+  copia local del móvil. Solo se propone quitar lo que **ya está a salvo en la nube** (cotejado por
+  su hash sha256 con la papelera de la web) y nunca lo que no hayas borrado. Para quitar fotos que
+  no hizo la app, Android **pide confirmación** con su propio diálogo (Android 11+); si dices que
+  no, no pasa nada y no se insiste. La nube es el hogar de la foto; el teléfono, el aparato de
+  captura.
 
 ## Compilar
 
