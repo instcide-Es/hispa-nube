@@ -59,5 +59,17 @@
             android:exported="false"
             android:label="@string/nube_titulo" />
 
+        <!--
+            El servicio en primer plano de la copia lo pone WorkManager (no es nuestro), y su
+            biblioteca lo declara SIN tipo. Desde Android 14, el tipo que se pasa a
+            startForeground (dataSync) tiene que estar declarado aquí; si no, Android lanza
+            IllegalArgumentException dentro del servicio y cierra la app (y la vuelve a cerrar en
+            cada arranque, porque el trabajo sigue en cola). Por eso se le añade el tipo.
+        -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
     </application>
 </manifest>

@@ -13,6 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -30,7 +31,16 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
     override suspend fun doWork(): Result {
         return try {
-            setForeground(getForegroundInfo())
+            // Servicio en primer plano con su aviso. Si Android no deja ponerlo ahora (p. ej. la
+            // app está en segundo plano sin la exención de batería), se copia igualmente: es
+            // mejor una copia sin aviso que ninguna copia.
+            try {
+                setForeground(getForegroundInfo())
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                // sin primer plano; se sigue
+            }
             val estado = withContext(Dispatchers.IO) {
                 Sincronizador.sincronizar(applicationContext) { e ->
                     actualizarAviso(e.mensaje + "  (" + e.copiadas + "/" + e.total + ")")
@@ -43,6 +53,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             }
             Ajustes.guardarEstado(applicationContext, estado.copiadas, estado.pendientes, estado.mensaje)
             Result.success()
+        } catch (c: CancellationException) {
+            throw c // Android o el usuario pararon el trabajo: no es un fallo
         } catch (e: IOException) {
             // Corte de red o del servidor: reintentar más tarde (WorkManager aplica su espera).
             Result.retry()

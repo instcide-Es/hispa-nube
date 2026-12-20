@@ -37,12 +37,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tBateria: TextView
     private lateinit var bBateria: Button
 
+    /** Lo que se quería hacer cuando hubo que pararse a pedir un permiso. */
+    private var trasPermisos: (() -> Unit)? = null
+
     private val pedirPermisos =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // Tras responder a los permisos, intentamos activar de nuevo.
-            if (tienePermisoFotos()) activarCopia()
-            else tMensaje.text = getString(R.string.estado_sin_permiso)
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+            // Solo se sigue cuando la persona YA ha contestado. Si dijo que sí, se vuelve a
+            // comprobar todo (puede faltar el siguiente permiso); si dijo que no, no se activa nada.
+            val accion = trasPermisos
+            trasPermisos = null
+            when {
+                res.isNotEmpty() && res.values.all { it } -> if (accion != null) conPermisos(accion)
+                !tienePermisoFotos() -> tMensaje.text = getString(R.string.estado_sin_permiso)
+                !tienePermisoAvisos() -> {
+                    tMensaje.text = getString(R.string.mensaje_sin_avisos)
+                    // Si Android ya no enseña la pregunta (se negó dos veces), se abre el sitio
+                    // donde se permite a mano.
+                    if (res.containsKey(Manifest.permission.POST_NOTIFICATIONS) &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) &&
+                        avisosPreguntados
+                    ) abrirAjustesDeAvisos()
+                    avisosPreguntados = true
+                }
+            }
         }
+
+    /** Ya se preguntó por los avisos en esta pantalla (para no saltar a Ajustes a la primera). */
+    private var avisosPreguntados = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,8 +86,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.boton_ahora).setOnClickListener {
             if (AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()) {
-                Programador.copiarAhora(this)
-                tMensaje.text = "Buscando fotos nuevas…"
+                conPermisos { copiarAhora() }
             } else irAjustes()
         }
         bBateria.setOnClickListener { pedirExencionBateria() }
@@ -95,6 +115,7 @@ class MainActivity : AppCompatActivity() {
             !sesion -> getString(R.string.estado_sin_sesion)
             !tienePermisoFotos() -> getString(R.string.estado_sin_permiso)
             !Ajustes.copiaActiva -> getString(R.string.estado_pausa)
+            !tienePermisoAvisos() -> getString(R.string.estado_sin_avisos)
             Ajustes.ultPendientes(this) == 0 -> getString(R.string.estado_todo_guardado)
             else -> getString(R.string.estado_copiando)
         }
@@ -148,14 +169,32 @@ class MainActivity : AppCompatActivity() {
 
     private fun intentarActivar() {
         if (!AlmacenSeguro.haySesion(this) || Ajustes.servidorEfectivo.isBlank()) { irAjustes(); return }
-        if (!tienePermisoFotos()) { pedirPermisos.launch(permisosNecesarios()); return }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            pedirPermisos.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        conPermisos { activarCopia() }
+    }
+
+    /**
+     * Hace «accion» SOLO cuando están concedidos el permiso de fotos y el de avisos. Si falta
+     * alguno, lo pide y SE PARA AQUÍ: la acción se hará (o no) cuando la persona conteste. Nunca
+     * se activa la copia con la pregunta todavía en pantalla: en Android 13+ el servicio de copia
+     * necesita poder enseñar su aviso.
+     */
+    private fun conPermisos(accion: () -> Unit) {
+        if (!tienePermisoFotos()) {
+            trasPermisos = accion
+            pedirPermisos.launch(permisosNecesarios())
+            return
         }
-        activarCopia()
+        if (!tienePermisoAvisos()) {
+            trasPermisos = accion
+            pedirPermisos.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            return
+        }
+        accion()
+    }
+
+    private fun copiarAhora() {
+        Programador.copiarAhora(this)
+        tMensaje.text = "Buscando fotos nuevas…"
     }
 
     private fun activarCopia() {
@@ -185,6 +224,23 @@ class MainActivity : AppCompatActivity() {
         permisosNecesarios().all {
             checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
         }
+
+    /** Antes de Android 13 los avisos no necesitan permiso. */
+    private fun tienePermisoAvisos(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun abrirAjustesDeAvisos() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        } catch (e: Exception) {
+            // Si el móvil no tiene esa pantalla, queda el mensaje que explica qué falta.
+        }
+    }
 
     private fun bateriaExenta(): Boolean {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
