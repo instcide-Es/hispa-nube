@@ -12,6 +12,7 @@
 //	PUT  /api/v1/subida/{id}?offset → manda un trozo; reanuda desde «recibido» si se cortó
 //	POST /api/v1/subida/{id}/completar → verifica hash y tamaño e ingiere el medio
 //	GET  /api/v1/resumen            → totales de la nube (para la pantalla de estado)
+//	POST /api/v1/web-entrada        → pase de un solo uso (60 s) para abrir la web ya dentro
 //	POST /api/v1/salir              → revoca el token de este móvil
 //
 // El aislamiento por usuario y el dedupe por sha256 son los mismos que en la web (fase 1): la

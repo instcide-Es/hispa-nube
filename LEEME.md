@@ -76,6 +76,7 @@ sudo systemctl restart hispa-nube
 - `sesiones` — sesiones de la web (la cookie solo lleva un id opaco).
 - `trabajos_miniaturas` — cola persistente de miniaturas.
 - `tokens_app` — tokens de la app Android (solo el hash; revocables).
+- `entradas_web` — pases de un solo uso (60 s) con los que la app abre la web ya dentro (solo el hash).
 - `subidas` — subidas reanudables por trozos en curso.
 - `grupos` / `grupo_usuarios` — grupos de usuarios (base para compartir con grupo).
 - `carpetas` — árbol de carpetas por usuario (con papelera).

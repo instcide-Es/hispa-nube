@@ -21,10 +21,16 @@ func (s *Servidor) accederFormHandler(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.prefijo(r)+"/fotos", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, "acceder.html", map[string]any{
+	datos := map[string]any{
 		"Titulo":          "Entrar",
 		"Usuario_intento": "",
-	})
+	}
+	// Llega de un pase de la app que ya no vale (caducado, usado o desconocido): aviso suave.
+	if r.URL.Query().Get("aviso") == "movil" {
+		datos["Aviso"] = "No se ha podido entrar automáticamente desde la app (el pase dura un minuto y sirve una sola vez). " +
+			"Vuelve a pulsar «Abrir la nube en el navegador» en la app, o entra aquí con tu usuario y contraseña."
+	}
+	s.render(w, r, "acceder.html", datos)
 }
 
 func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {

@@ -203,6 +203,15 @@ a { color: var(--azul-oscuro); }
   padding: 12px 14px;
   margin: 0 0 12px;
 }
+/* Aviso suave (informa, no es un error): p. ej. el pase de la app que ya caducó. */
+.aviso-suave {
+  background: #eef4fb;
+  color: var(--texto);
+  border: 1px solid #c5d6ea;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+}
 
 /* ---------- Línea de tiempo ---------- */
 .dia-grupo { margin-bottom: 26px; }

@@ -25,6 +25,8 @@ import (
 	"hispanube/internal/avisos"
 	"hispanube/internal/cola"
 	"hispanube/internal/config"
+	"hispanube/internal/emparejamiento"
+	"hispanube/internal/entradaweb"
 	"hispanube/internal/fotos"
 	"hispanube/internal/ratelimit"
 	"hispanube/internal/sesiones"
@@ -35,7 +37,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.7"
+const Version = "0.7.8"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -167,6 +169,8 @@ func (s *Servidor) mantenimiento(ctx context.Context) {
 			return
 		case <-t.C:
 			_ = sesiones.LimpiarCaducadas(ctx, s.bd)
+			_ = entradaweb.LimpiarCaducadas(ctx, s.bd)     // pases app→web caducados o usados
+			_ = emparejamiento.LimpiarCaducados(ctx, s.bd) // códigos de QR caducados o usados
 			s.frenoIP.Limpiar()
 			s.frenoCuenta.Limpiar()
 			s.frenoClavePublica.Limpiar()
@@ -203,6 +207,9 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.HandleFunc("GET /acceder", s.accederFormHandler)
 	mux.HandleFunc("POST /acceder", s.accederHacerHandler)
 	mux.HandleFunc("POST /acceder/2fa", s.acceder2FAHandler) // segundo paso del acceso (código TOTP)
+	// Pase de la app a la web (un solo uso, 60 s): abre sesión sin volver a pedir la contraseña.
+	mux.HandleFunc("GET /entrar-movil", s.entrarMovilHandler)
+	mux.HandleFunc("POST /entrar-movil", s.entrarMovilHandler) // confirmar el cambio de cuenta
 
 	// Enlaces públicos (compartir con gente SIN cuenta). Son las ÚNICAS páginas sin login además
 	// de /acceder, /salud y /emparejar. No pasan por conAuth.
@@ -298,9 +305,10 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.HandleFunc("POST /api/v1/acceder", s.apiAccederAppHandler)  // login de la app → token
 	mux.HandleFunc("POST /api/v1/emparejar", s.apiEmparejarHandler) // canjear el código del QR → token
 	mux.Handle("GET /api/v1/yo", s.conAPIAuth(s.apiYoHandler))
-	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler)) // revoca el token
-	mux.Handle("GET /api/v1/resumen", s.conAPIAuth(s.apiResumenHandler)) // totales de la nube
-	mux.Handle("POST /api/v1/tiene", s.conAPIAuth(s.apiTieneHandler))    // ¿tienes estos hashes?
+	mux.Handle("POST /api/v1/salir", s.conAPIAuth(s.apiSalirAppHandler))         // revoca el token
+	mux.Handle("POST /api/v1/web-entrada", s.conAPIAuth(s.apiWebEntradaHandler)) // pase para abrir la web
+	mux.Handle("GET /api/v1/resumen", s.conAPIAuth(s.apiResumenHandler))         // totales de la nube
+	mux.Handle("POST /api/v1/tiene", s.conAPIAuth(s.apiTieneHandler))            // ¿tienes estos hashes?
 	mux.Handle("POST /api/v1/subida/iniciar", s.conAPIAuth(s.apiSubidaIniciarHandler))
 	mux.Handle("GET /api/v1/subida/{id}", s.conAPIAuth(s.apiSubidaEstadoHandler))
 	mux.Handle("PUT /api/v1/subida/{id}", s.conAPIAuth(s.apiSubidaTrozoHandler))

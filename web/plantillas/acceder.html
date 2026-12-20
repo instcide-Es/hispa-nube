@@ -5,8 +5,18 @@
     <p class="lema">Tu nube propia, en casa.</p>
 
     {{if .Error}}<p class="aviso-error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Aviso}}<p class="aviso-suave" role="status">{{.Aviso}}</p>{{end}}
 
-    {{if .Paso2}}
+    {{if .PaseMovil}}
+    <p class="lema">En este navegador está abierta la sesión de <strong>{{.SesionActual}}</strong>.
+      La app quiere entrar como <strong>{{.PaseDe}}</strong>.</p>
+    <form method="post" action="{{.Prefijo}}/entrar-movil" class="formulario">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="codigo" value="{{.PaseCodigo}}">
+      <button type="submit" class="boton-grande">Entrar como {{.PaseDe}}</button>
+    </form>
+    <p class="pie-acceso"><a href="{{.Prefijo}}/fotos">‹ Seguir como {{.SesionActual}}</a></p>
+    {{else if .Paso2}}
     <p class="lema">Escribe el código de 6 cifras de tu app de códigos (o un código de recuperación).</p>
     <form method="post" action="{{.Prefijo}}/acceder/2fa" class="formulario">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
