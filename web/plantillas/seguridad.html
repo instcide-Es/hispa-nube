@@ -13,6 +13,17 @@
   {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
   {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
 
+  <!-- ===================== ASPECTO (tema claro / oscuro) ===================== -->
+  <section class="tarjeta">
+    <h2>🎨 Aspecto</h2>
+    <p>Elige cómo se ve la nube. Se recuerda en este dispositivo.</p>
+    <div class="elige-tema" role="group" aria-label="Elige el tema">
+      <button type="button" class="opcion-tema" data-tema="claro"><span class="ico" aria-hidden="true">☀️</span><span>Claro</span><span class="tilde" aria-hidden="true">✓</span></button>
+      <button type="button" class="opcion-tema" data-tema="oscuro"><span class="ico" aria-hidden="true">🌙</span><span>Oscuro</span><span class="tilde" aria-hidden="true">✓</span></button>
+      <button type="button" class="opcion-tema" data-tema="sistema"><span class="ico" aria-hidden="true">🖥️</span><span>Según el sistema</span><span class="tilde" aria-hidden="true">✓</span></button>
+    </div>
+  </section>
+
   {{if .CodigosNuevos}}
   <section class="tarjeta">
     <h2>Tus códigos de recuperación</h2>

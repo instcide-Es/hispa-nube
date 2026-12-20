@@ -568,8 +568,13 @@ a { color: var(--azul-oscuro); }
 .modal-caja label { display: block; margin: 10px 0 4px; font-weight: 600; }
 .modal-caja input[type="text"], .modal-caja input[type="number"], .modal-caja input[type="password"],
 .modal-caja select {
-  width: 100%; padding: 10px; font-size: 1rem; border: 1px solid #c3cee0; border-radius: 10px; box-sizing: border-box;
+  /* Campos al tamaño del resto de la web (mejora 6): letra y alto grandes, fáciles de tocar. */
+  width: 100%; padding: 13px 14px; font-size: 1.1rem; min-height: 50px;
+  border: 2px solid var(--borde); border-radius: 10px; box-sizing: border-box;
+  background: var(--tarjeta); color: var(--texto);
 }
+.modal-caja input:focus, .modal-caja select:focus { border-color: var(--azul); outline: none; }
+.modal-caja label { font-size: 1.05rem; }
 .comp-bloque { border: 1px solid #e2e8f3; border-radius: 12px; padding: 14px; margin: 14px 0; }
 .comp-bloque .boton-grande { margin-top: 12px; }
 .comp-url { display: flex; gap: 8px; margin-top: 8px; }
@@ -775,3 +780,171 @@ button:disabled, .boton-sec:disabled, .boton-grande:disabled { opacity: .5; curs
    botones que no se leían sobre una página clara. Se han quitado: todo va en claro, coherente. */
 :root { color-scheme: light; }
 .barra-publica { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fff; }
+
+/* ===================== TEMA CLARO / OSCURO (a elegir por el usuario) =========================
+   El tema se elige en la web (botón ☀/🌙 de la barra y «Aspecto» en «Tu cuenta y seguridad») y
+   se RECUERDA en el propio navegador (localStorage «hispa-tema»: claro | oscuro | sistema).
+   tema.js, cargado en el <head> de TODAS las páginas, pone data-tema="claro|oscuro" en <html>
+   ANTES de pintar, así no hay parpadeo. El tema claro sigue igual que siempre; aquí solo se
+   añade el oscuro y los controles. Daltonismo: el estado activo se marca también por FORMA
+   (borde + ✓), nunca solo por color, y los contrastes están comprobados (AA/AAA). */
+
+:root {
+  /* Variables nuevas que el tema oscuro reaprovecha (en claro mantienen el aspecto de siempre). */
+  --enlace: var(--azul-oscuro);
+  --barra-fondo: var(--azul);
+}
+
+/* --- Botón ☀/🌙 de la barra (cambio rápido claro↔oscuro) --- */
+.cambia-tema {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; padding: 4px 8px;
+  background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.35);
+  border-radius: 10px; font-size: 1.3rem; cursor: pointer; line-height: 1;
+}
+.cambia-tema:hover { background: rgba(255,255,255,.28); }
+.cambia-tema:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+
+/* --- Selector de aspecto en «Tu cuenta y seguridad»: tres botones grandes --- */
+.elige-tema { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
+.elige-tema .opcion-tema {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 14px 18px; min-height: 56px; min-width: 150px;
+  border: 2px solid var(--borde); border-radius: 12px; background: var(--tarjeta);
+  color: var(--texto); font-weight: 600; font-size: 1.05rem; cursor: pointer;
+}
+.elige-tema .opcion-tema .ico { font-size: 1.4rem; }
+.elige-tema .opcion-tema .tilde { margin-left: 2px; font-weight: 800; color: var(--verde); visibility: hidden; }
+/* El elegido se nota por FORMA (borde grueso azul + ✓), no solo por color. */
+.elige-tema .opcion-tema[aria-pressed="true"] {
+  border-color: var(--azul); box-shadow: inset 0 0 0 2px var(--azul);
+}
+.elige-tema .opcion-tema[aria-pressed="true"] .tilde { visibility: visible; }
+.elige-tema .opcion-tema:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+
+/* ============================ TEMA OSCURO ============================
+   Se redefinen las variables de color y, para los trozos que llevan un color fijo en el CSS
+   claro, se da su equivalente oscuro. Objetivo: oscuro COMPLETO y coherente en toda la web. */
+html[data-tema="oscuro"] {
+  color-scheme: dark;
+  --fondo: #0f141c;
+  --tarjeta: #1b2432;
+  --texto: #eaf0f8;
+  --suave: #aeb9cc;
+  --borde: #3a475e;
+  --azul-claro: #16304e;
+  --enlace: #74b4f3;
+  --rojo: #ff8f8a;
+  --verde: #5fd27a;
+  --barra-fondo: #0d1726;
+  --sombra: 0 2px 12px rgba(0,0,0,.55);
+}
+
+/* Barra superior y enlaces. */
+html[data-tema="oscuro"] .barra { background: var(--barra-fondo); border-bottom: 1px solid #22314a; }
+html[data-tema="oscuro"] a { color: var(--enlace); }
+
+/* Botones. El primario (azul) se mantiene: blanco sobre azul tiene buen contraste en ambos. */
+html[data-tema="oscuro"] .boton-sec {
+  background: var(--tarjeta); color: var(--enlace); border-color: var(--borde);
+}
+html[data-tema="oscuro"] .boton-sec.peligro { color: var(--rojo); }
+
+/* Formularios e inputs (acceso, admin, buscar, carpetas, acciones de archivos…). */
+html[data-tema="oscuro"] .formulario input,
+html[data-tema="oscuro"] .form-admin input[type=text],
+html[data-tema="oscuro"] .form-admin input[type=number],
+html[data-tema="oscuro"] .form-inline input,
+html[data-tema="oscuro"] .form-inline select,
+html[data-tema="oscuro"] .form-nueva-carpeta input[type="text"],
+html[data-tema="oscuro"] .form-buscar input,
+html[data-tema="oscuro"] .form-buscar input[type="date"],
+html[data-tema="oscuro"] .form-buscar select,
+html[data-tema="oscuro"] .menu-acciones input[type="text"],
+html[data-tema="oscuro"] .menu-acciones select {
+  background: var(--tarjeta); color: var(--texto); border-color: var(--borde);
+}
+html[data-tema="oscuro"] .form-buscar label { color: var(--suave); }
+html[data-tema="oscuro"] .tarjeta-acceso h1 { color: var(--enlace); }
+
+/* Tarjetas y superficies claras → superficie oscura. */
+html[data-tema="oscuro"] .tarjeta-admin,
+html[data-tema="oscuro"] .tarjeta-grupo,
+html[data-tema="oscuro"] .fila-cuenta,
+html[data-tema="oscuro"] .qr-caja,
+html[data-tema="oscuro"] .fila-comp,
+html[data-tema="oscuro"] .visor-doc,
+html[data-tema="oscuro"] .tarjeta-papelera,
+html[data-tema="oscuro"] .tarjeta,
+html[data-tema="oscuro"] .qr-2fa,
+html[data-tema="oscuro"] .fila-agenda,
+html[data-tema="oscuro"] .modal-caja {
+  background: var(--tarjeta); color: var(--texto); border-color: var(--borde);
+}
+html[data-tema="oscuro"] .comp-bloque,
+html[data-tema="oscuro"] .qr-img,
+html[data-tema="oscuro"] .tabla-admin th,
+html[data-tema="oscuro"] .tabla-admin td { border-color: var(--borde); }
+
+/* Textos apagados y huecos que en claro iban con gris fijo. */
+html[data-tema="oscuro"] .detalle-cuenta,
+html[data-tema="oscuro"] .espacio,
+html[data-tema="oscuro"] .vacio,
+html[data-tema="oscuro"] .fa-sub { color: var(--suave); }
+
+/* Marcadores de posición de imagen (celdas y portadas sin foto todavía). */
+html[data-tema="oscuro"] .celda,
+html[data-tema="oscuro"] .carta-album .portada { background: #27303f; }
+html[data-tema="oscuro"] .lista-subida .barra-prog { background: #2a3344; }
+html[data-tema="oscuro"] .zona-soltar.encima { background: #1c4062; }
+
+/* Chips (etiquetas de cuenta) y código embebido. */
+html[data-tema="oscuro"] .chip { background: #27344a; color: #cdd8ea; }
+html[data-tema="oscuro"] .chip-admin { background: #16304e; color: #bcd9f7; }
+html[data-tema="oscuro"] .chip-ok { background: #163a24; color: #9fe6a0; }
+html[data-tema="oscuro"] .chip-off { background: #3a1b1b; color: #ffb3ac; }
+html[data-tema="oscuro"] .chip-miembro { background: #27344a; }
+html[data-tema="oscuro"] .chip-miembro button { background: #3a4a63; color: #eaf0f8; }
+html[data-tema="oscuro"] .pasos code,
+html[data-tema="oscuro"] .app-pass-clave code { background: #223049; color: var(--texto); }
+
+/* Avisos (de color) en versión oscura, manteniendo el matiz y con buen contraste. */
+html[data-tema="oscuro"] .aviso-error,
+html[data-tema="oscuro"] .aviso-mal { background: #3a1b1b; color: #ff9a9a; border-color: #7a2d2d; }
+html[data-tema="oscuro"] .aviso-ok { background: #163a24; color: #9fe6a0; border-color: #2e7d32; }
+html[data-tema="oscuro"] .aviso-suave { background: #16233b; color: var(--texto); border-color: #2f4766; }
+html[data-tema="oscuro"] .aviso-peligro { background: #2a1718; border-color: #7a2d2d; }
+
+/* El visor ya es oscuro en ambos temas (fondo casi negro): se deja igual, se ve bien fotos y
+   vídeos. En oscuro, además, el pie del visor combina mejor. */
+
+/* ===================== Botones de zoom «+ / −» del visor (mejora 3) =========================
+   Además de la rueda, el doble clic/toque y el pellizco (que siguen igual), hay dos botones
+   grandes y visibles para acercar y alejar, para quien no conozca esos gestos. Los crea app.js. */
+.visor-zoom {
+  position: absolute; left: 12px; bottom: 84px; z-index: 10;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.visor-zoom button {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.4);
+  font-size: 1.9rem; line-height: 1; cursor: pointer; touch-action: manipulation;
+  display: flex; align-items: center; justify-content: center;
+}
+.visor-zoom button:hover { background: rgba(255,255,255,.3); }
+.visor-zoom button:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .visor-zoom { bottom: 96px; left: 10px; }
+  .visor-zoom button { width: 50px; height: 50px; font-size: 1.7rem; }
+}
+
+/* Papelera de fotos: pie de cada tarjeta con la fecha y el aviso de «se borrará en N días», y la
+   paginación (mejora 4). */
+.pie-papelera { padding: 8px 8px 0; font-size: .92rem; color: var(--suave); }
+.pie-papelera .fecha-pap { display: block; color: var(--texto); font-weight: 600; }
+.pie-papelera .cuenta-atras { display: block; margin-top: 2px; }
+.paginacion {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  flex-wrap: wrap; margin: 22px 0 6px; font-size: 1.05rem;
+}
+.paginacion .pag-actual { font-weight: 700; }

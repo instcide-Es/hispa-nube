@@ -10,6 +10,8 @@
   <title>{{.Titulo}} · Hispa Nube</title>
   <link rel="icon" type="image/svg+xml" href="{{.Prefijo}}/estaticos/icono.svg">
   <link rel="stylesheet" href="{{.Prefijo}}/estaticos/estilo.css">
+  <!-- Tema claro/oscuro: se aplica ANTES de pintar (script bloqueante) para que no parpadee. -->
+  <script src="{{.Prefijo}}/estaticos/tema.js"></script>
 </head>
 <body>
 {{end}}
@@ -19,6 +21,7 @@
   <div class="barra-sup">
     <a class="marca" href="{{.Prefijo}}/fotos">Hispa&nbsp;Nube</a>
     <div class="cuenta-barra">
+      <button type="button" id="cambia-tema" class="cambia-tema" aria-label="Cambiar de tema">🌙</button>
       <a class="campana" href="{{.Prefijo}}/avisos" title="Avisos" aria-label="Avisos"><span class="ico" aria-hidden="true">🔔</span>{{if .Avisos}}<span class="campana-num">{{.Avisos}}</span>{{end}}</a>
       <a class="quien" href="{{.Prefijo}}/seguridad" title="Seguridad y tu cuenta"><span class="ico" aria-hidden="true">👤</span><span class="nombre-usuario">{{.Usuario}}</span></a>
       <form class="salir" method="post" action="{{.Prefijo}}/salir">
