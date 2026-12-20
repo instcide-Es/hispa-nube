@@ -32,6 +32,12 @@ func (s *Servidor) conAdmin(h http.HandlerFunc) http.Handler {
 				`<p>Esta parte es solo para el administrador.</p></body></html>`))
 			return
 		}
+		// Con una sesión abierta desde la app no se entra en Administración: antes hay que
+		// escribir la contraseña (y el segundo factor, si lo hay) en este navegador (W-1).
+		if sesionDesdeApp(r) {
+			s.pedirIdentidad(w, r)
+			return
+		}
 		if esMetodoInseguro(r.Method) {
 			if ok, falta := s.frenoAdmin.Permitido("admin:" + ipCliente(r)); !ok {
 				http.Error(w, "Demasiadas acciones seguidas. Prueba otra vez dentro de "+redondearMin(falta)+".",

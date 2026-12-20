@@ -92,28 +92,28 @@ func Consultar(ctx context.Context, bd *sql.DB, codigo string) (int64, bool, err
 	return usuarioID, true, nil
 }
 
-// Canjear valida y consume un pase (UN SOLO USO). Devuelve el usuario al que pertenece. Es
-// atómico: lo marca como usado solo si seguía vigente; de dos canjes a la vez solo gana uno.
-func Canjear(ctx context.Context, bd *sql.DB, codigo string) (int64, bool, error) {
+// Canjear valida y consume un pase (UN SOLO USO). Devuelve el usuario al que pertenece y la ficha
+// de app (móvil) con la que se pidió. Es atómico: lo marca como usado solo si seguía vigente; de
+// dos canjes a la vez solo gana uno.
+func Canjear(ctx context.Context, bd *sql.DB, codigo string) (usuarioID, tokenID int64, ok bool, err error) {
 	if codigo == "" || len(codigo) > largoMaxCodigo {
-		return 0, false, nil
+		return 0, 0, false, nil
 	}
 	h := hashCodigo(codigo)
 	res, err := bd.ExecContext(ctx, `UPDATE entradas_web SET usado = 1 WHERE `+vigente, h, ahora())
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		return 0, false, nil // no existe, ya usado, caducado o ficha revocada
+		return 0, 0, false, nil // no existe, ya usado, caducado o ficha revocada
 	}
-	var usuarioID int64
 	if err := bd.QueryRowContext(ctx,
-		`SELECT usuario_id FROM entradas_web WHERE hash_codigo = ?`, h).Scan(&usuarioID); err != nil {
-		return 0, false, err
+		`SELECT usuario_id, token_id FROM entradas_web WHERE hash_codigo = ?`, h).Scan(&usuarioID, &tokenID); err != nil {
+		return 0, 0, false, err
 	}
 	// Ya canjeado: la fila no hace falta para nada más.
 	_, _ = bd.ExecContext(ctx, `DELETE FROM entradas_web WHERE hash_codigo = ?`, h)
-	return usuarioID, true, nil
+	return usuarioID, tokenID, true, nil
 }
 
 // LimpiarCaducadas borra los pases caducados o ya usados (al crear uno y en el mantenimiento).

@@ -82,6 +82,13 @@ func Resolver(ctx context.Context, bd *sql.DB, token string) (*Token, error) {
 	return &t, nil
 }
 
+// NombreDispositivo devuelve el nombre del móvil de una ficha («» si no tiene o no existe).
+func NombreDispositivo(ctx context.Context, bd *sql.DB, id int64) string {
+	var nombre string
+	_ = bd.QueryRowContext(ctx, `SELECT dispositivo FROM tokens_app WHERE id = ?`, id).Scan(&nombre)
+	return strings.TrimSpace(nombre)
+}
+
 // Revocar marca un token como revocado (cerrar sesión desde la app).
 func Revocar(ctx context.Context, bd *sql.DB, id int64) error {
 	_, err := bd.ExecContext(ctx, `UPDATE tokens_app SET revocado = 1 WHERE id = ?`, id)

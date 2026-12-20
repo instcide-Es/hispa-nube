@@ -17,6 +17,7 @@ import (
 	"hispanube/internal/cola"
 	"hispanube/internal/fotos"
 	"hispanube/internal/medios"
+	"hispanube/internal/sesiones"
 )
 
 // tamañoMaxFichero: tope por fichero subido (coincide con el client_max_body_size de nginx).
@@ -26,10 +27,17 @@ const tamanoMaxFichero = 2 << 30 // 2 GiB
 func (s *Servidor) fotosPaginaHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	n, _ := fotos.Contar(r.Context(), s.bd, u.ID)
-	s.render(w, r, "fotos.html", map[string]any{
+	datos := map[string]any{
 		"Titulo":   "Mis fotos",
 		"NumFotos": n,
-	})
+	}
+	// Recién llegado desde la app: se dice UNA vez con qué cuenta se ha entrado (W-2), para que
+	// nadie acabe mirando —o subiendo fotos a— la cuenta de otra persona sin darse cuenta.
+	if sesiones.TomarSaludo(r.Context(), s.bd, s.cookieSesionActual(r)) {
+		datos["SaludoApp"] = u.Nombre
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	s.render(w, r, "fotos.html", datos)
 }
 
 // apiFotosHandler devuelve una página de la línea de tiempo en JSON (keyset por cursor).

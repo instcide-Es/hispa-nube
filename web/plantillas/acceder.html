@@ -16,6 +16,23 @@
       <button type="submit" class="boton-grande">Entrar como {{.PaseDe}}</button>
     </form>
     <p class="pie-acceso"><a href="{{.Prefijo}}/fotos">‹ Seguir como {{.SesionActual}}</a></p>
+    {{else if .Confirmar}}
+    <p class="lema">Has entrado como <strong>{{.Cuenta}}</strong> desde la app, sin escribir la contraseña.
+      Para esta parte (Administración, Seguridad o conectar otro móvil) hay que confirmar que eres tú.</p>
+    <form method="post" action="{{.Prefijo}}/confirmar" class="formulario">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="volver" value="{{.Volver}}">
+      <label for="contrasena">Tu contraseña</label>
+      <input id="contrasena" name="contrasena" type="password"
+             autocomplete="current-password" autofocus required>
+      {{if .PideCodigo}}
+      <label for="codigo">Código de 6 cifras (o uno de recuperación)</label>
+      <input id="codigo" name="codigo" type="text" inputmode="text" autocomplete="one-time-code"
+             autocapitalize="characters" required>
+      {{end}}
+      <button type="submit" class="boton-grande">Confirmar</button>
+    </form>
+    <p class="pie-acceso"><a href="{{.Prefijo}}/fotos">‹ Volver a mis fotos</a></p>
     {{else if .Paso2}}
     <p class="lema">Escribe el código de 6 cifras de tu app de códigos (o un código de recuperación).</p>
     <form method="post" action="{{.Prefijo}}/acceder/2fa" class="formulario">

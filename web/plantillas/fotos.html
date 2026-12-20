@@ -6,6 +6,9 @@
     <p class="sub" id="recuento">{{if .NumFotos}}{{.NumFotos}} elementos{{else}}Aún no has subido nada{{end}}</p>
   </div>
 
+  {{if .SaludoApp}}<p class="aviso-suave" role="status">📱 Has entrado como <strong>{{.SaludoApp}}</strong> desde la app.
+    Esta sesión dura 12 horas; para Administración y Seguridad se te pedirá la contraseña.</p>{{end}}
+
   <div class="herramientas">
     <button type="button" id="btn-seleccionar" class="boton-sec">Seleccionar</button>
     <a href="{{.Prefijo}}/subir" class="boton-grande">⬆️ Subir fotos</a>

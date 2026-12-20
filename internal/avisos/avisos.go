@@ -17,6 +17,9 @@ const (
 	TipoEspacio   = "espacio"
 	TipoRepetidas = "repetidas"
 	TipoPapelera  = "papelera"
+	// TipoEntradaApp: se ha entrado en la web con un pase de la app (W-1). Deja rastro de la
+	// última vez, por si no ha sido el dueño del móvil.
+	TipoEntradaApp = "entrada_app"
 )
 
 // Aviso es un aviso para mostrar en la web.

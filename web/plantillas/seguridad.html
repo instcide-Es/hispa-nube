@@ -6,6 +6,9 @@
     <p class="sub">Tu cuenta: <b>{{.Usuario}}</b>. Aquí activas el segundo factor, creas contraseñas de aplicación para el móvil y conectas tus contactos y tu calendario.</p>
   </div>
 
+  {{if .DesdeApp}}<p class="aviso-suave" role="status">📱 Has entrado desde la app, sin escribir la contraseña. Puedes ver esta página, pero para cambiar algo
+    (segundo factor, contraseñas, sesiones o móviles) hay que confirmar que eres tú.
+    <a href="{{.Prefijo}}/confirmar?volver=/seguridad">Escribir mi contraseña</a></p>{{end}}
   {{if .Exigido}}<p class="aviso-mal">Tu administrador exige el segundo factor: actívalo para poder usar la nube.</p>{{end}}
   {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
   {{if .Error}}<p class="aviso-mal">{{.Error}}</p>{{end}}
@@ -136,7 +139,7 @@
         {{range .Sesiones}}
         <tr{{if eq .Publico $.SesionActual}} class="destacado"{{end}}>
           <td>{{.Creada}}</td>
-          <td>{{.Vista}}{{if eq .Publico $.SesionActual}} · <b>este dispositivo</b>{{end}}</td>
+          <td>{{.Vista}}{{if eq .Publico $.SesionActual}} · <b>este dispositivo</b>{{end}}{{if .DesdeApp}} · 📱 abierta desde la app (caduca {{.Expira}}){{end}}</td>
           <td>
             <form method="post" action="{{$.Prefijo}}/seguridad/sesiones/{{.Publico}}/cerrar">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">

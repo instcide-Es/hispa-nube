@@ -23,8 +23,8 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-// nowFunc devuelve la hora actual (aparte por si algún día se quiere inyectar en pruebas).
-func nowFunc() time.Time { return time.Now() }
+// nowFunc devuelve la hora actual (es una variable para poder adelantar el reloj en las pruebas).
+var nowFunc = time.Now
 
 // urlMsg escapa un texto para meterlo en la query de una redirección.
 func urlMsg(s string) string { return url.QueryEscape(s) }
@@ -72,8 +72,15 @@ func (s *Servidor) acceder2FAHandler(w http.ResponseWriter, r *http.Request) {
 	if s.comprobarSegundoFactor(r.Context(), u, codigo) {
 		s.frenoIP.Acierto(ip)
 		s.frenoCuenta.Exito("2fa:" + itoa(int(usuarioID)) + "|" + ip)
+		desdeApp := s.pendiente2FADesdeApp(c.Value)
 		s.cerrarPendiente2FA(c.Value)
 		http.SetCookie(w, s.cookie(r, cookie2FA, "", -1)) // borrar la cookie del paso intermedio
+		if desdeApp {
+			// Llegó con un pase de la app y ha dado el código, pero la contraseña no se ha escrito
+			// aquí: la sesión es «de la app» (12 horas; lo delicado pide la contraseña).
+			s.iniciarSesionDesdeApp(w, r, u, ip)
+			return
+		}
 		s.iniciarSesionYRedirigir(w, r, u, ip)
 		return
 	}
@@ -138,6 +145,8 @@ func (s *Servidor) datosSeguridad(r *http.Request, u *usuarios.Usuario, codigosN
 		"Aviso":         msg,
 		"Error":         errMsg,
 		"Exigido":       r.URL.Query().Get("exigir") == "1",
+		// Sesión abierta desde la app: se ve la página, pero para cambiar algo se pide la contraseña.
+		"DesdeApp": sesionDesdeApp(r),
 	}
 	// Contraseñas de aplicación y datos para conectar el móvil (fase 5b).
 	appPasses, _ := contrasenasapp.Listar(r.Context(), s.bd, u.ID)

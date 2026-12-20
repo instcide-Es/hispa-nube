@@ -111,11 +111,17 @@ const duracionPendiente2FA = 5 * time.Minute
 // crearPendiente2FA guarda un login a medias (contraseña correcta, falta el código) y devuelve un
 // identificador opaco que viaja en una cookie corta.
 func (s *Servidor) crearPendiente2FA(usuarioID int64) string {
+	return s.crearPendiente2FADe(usuarioID, false)
+}
+
+// crearPendiente2FADe es crearPendiente2FA indicando si el primer paso fue un pase de la app
+// (desdeApp) en vez de la contraseña: al acertar el código, la sesión será «de la app».
+func (s *Servidor) crearPendiente2FADe(usuarioID int64, desdeApp bool) string {
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
 	id := base64.RawURLEncoding.EncodeToString(b)
 	s.pend2FAMu.Lock()
-	s.pend2FA[id] = pendiente2FA{usuarioID: usuarioID, expira: time.Now().Add(duracionPendiente2FA)}
+	s.pend2FA[id] = pendiente2FA{usuarioID: usuarioID, expira: time.Now().Add(duracionPendiente2FA), desdeApp: desdeApp}
 	s.pend2FAMu.Unlock()
 	return id
 }
@@ -130,6 +136,13 @@ func (s *Servidor) tomarPendiente2FA(id string) (int64, bool) {
 		return 0, false
 	}
 	return p.usuarioID, true
+}
+
+// pendiente2FADesdeApp dice si un login a medias empezó con un pase de la app.
+func (s *Servidor) pendiente2FADesdeApp(id string) bool {
+	s.pend2FAMu.Lock()
+	defer s.pend2FAMu.Unlock()
+	return s.pend2FA[id].desdeApp
 }
 
 // cerrarPendiente2FA borra un login a medias (al completarse o cancelarse).

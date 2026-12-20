@@ -11,9 +11,18 @@
 //
 // Seguridad: el pase es aleatorio (256 bits), de UN SOLO USO y dura un minuto; la ficha larga de
 // la app nunca viaja en una dirección; el canje solo vale por HTTPS; la sesión que se abre es
-// SIEMPRE nueva (identificador recién generado: no hay fijación de sesión) con el mismo mecanismo
-// y la misma cookie que el acceso normal; y si en ese navegador ya hay abierta la sesión de OTRA
-// persona no se cambia a ciegas: se pregunta antes (evita que un enlace ajeno te cambie de cuenta).
+// SIEMPRE nueva (identificador recién generado: no hay fijación de sesión); y si en ese navegador
+// ya hay abierta la sesión de OTRA persona no se cambia a ciegas: se pregunta antes (evita que un
+// enlace ajeno te cambie de cuenta).
+//
+// La sesión que sale de un pase NO es una sesión completa (W-1): la ficha de la app no caduca ni
+// pasa por el segundo factor, así que quien tenga el móvil tendría la cuenta entera. Por eso:
+//   - queda marcada como «desde la app», dura 12 horas y no se renueva;
+//   - no entra en Administración ni cambia nada de Seguridad sin escribir la contraseña (ver
+//     identidad_http.go);
+//   - si la cuenta tiene segundo factor, el pase no entra directo: se pide el código;
+//   - cada canje queda apuntado en los Avisos del usuario, y «Mis fotos» dice una vez con qué
+//     cuenta se ha entrado (W-2).
 package servidor
 
 import (
@@ -74,7 +83,7 @@ func (s *Servidor) entrarMovilHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Solo por HTTPS: un pase que ha viajado en claro no se canjea (y se quema, por si acaso).
 	if !esHTTPS(r) {
-		_, _, _ = entradaweb.Canjear(ctx, s.bd, codigo)
+		_, _, _, _ = entradaweb.Canjear(ctx, s.bd, codigo)
 		s.paseNoValido(w, r)
 		return
 	}
@@ -97,7 +106,7 @@ func (s *Servidor) entrarMovilHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Si este navegador ya tiene abierta la sesión de OTRA persona, preguntar antes de cambiarla.
-	actual := s.usuarioDeSesion(r)
+	actual, sesionAbierta := s.sesionActual(r)
 	if actual != nil && actual.ID != usuarioID && !confirmado {
 		nuevo, _ := usuarios.ObtenerPorID(ctx, s.bd, usuarioID)
 		if nuevo == nil {
@@ -115,7 +124,7 @@ func (s *Servidor) entrarMovilHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Canje atómico (un solo uso): de aquí no pasan dos peticiones con el mismo pase.
-	usuarioID, ok, err = entradaweb.Canjear(ctx, s.bd, codigo)
+	usuarioID, tokenID, ok, err := entradaweb.Canjear(ctx, s.bd, codigo)
 	if err != nil {
 		s.registro.Error("canjear pase de la app a la web", "error", err)
 		http.Error(w, "error interno", http.StatusInternalServerError)
@@ -134,18 +143,36 @@ func (s *Servidor) entrarMovilHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Ya estaba dentro con esta misma cuenta: no hace falta otra sesión, directo a sus fotos.
-	if actual != nil && actual.ID == u.ID {
+	// El pase se ha canjeado: queda apuntado en los Avisos de la cuenta, con el día y la hora.
+	s.registro.Info("pase de la app canjeado", "usuario", u.Usuario, "ip", ip)
+	s.avisarEntradaApp(r, u, tokenID)
+
+	valorCookie := s.cookieSesionActual(r)
+	// Ya estaba dentro con esta misma cuenta y con una sesión normal (entró con su contraseña):
+	// no hace falta otra sesión, directo a sus fotos.
+	if actual != nil && actual.ID == u.ID && !sesionAbierta.DesdeApp() {
+		sesiones.PonerSaludo(ctx, s.bd, valorCookie)
 		http.Redirect(w, r, s.prefijo(r)+"/fotos", http.StatusSeeOther)
 		return
 	}
-	// Había la sesión de otra persona y se ha confirmado el cambio: se cierra antes de abrir la nueva.
+	// Había otra sesión en este navegador (la de otra persona, con el cambio ya confirmado, o una
+	// anterior de la app de esta misma cuenta, que caduca pronto): se cierra antes de abrir la nueva.
 	if actual != nil {
-		if c, err := r.Cookie(cookieSesion); err == nil {
-			_ = sesiones.Borrar(ctx, s.bd, c.Value)
-		}
+		_ = sesiones.Borrar(ctx, s.bd, valorCookie)
+		http.SetCookie(w, s.cookie(r, cookieSesion, "", -1))
 	}
-	// Sesión NUEVA con el mismo mecanismo que el acceso normal (cookie e identificador recién creados).
-	s.registro.Info("entrada a la web con pase de la app", "usuario", u.Usuario, "ip", ip)
-	s.iniciarSesionYRedirigir(w, r, u, ip)
+	// Cuenta con segundo factor: el pase NO entra directo. Se pide el código y solo al acertarlo
+	// se abre la sesión (que seguirá siendo «de la app»).
+	if u.TotpActivo {
+		pid := s.crearPendiente2FADe(u.ID, true)
+		http.SetCookie(w, s.cookie(r, cookie2FA, pid, int(duracionPendiente2FA.Seconds())))
+		s.render(w, r, "acceder.html", map[string]any{
+			"Titulo": "Entrar",
+			"Paso2":  true,
+			"Aviso":  "Vienes de la app como " + u.Nombre + ". Tu cuenta tiene segundo factor: escribe el código para terminar de entrar.",
+		})
+		return
+	}
+	// Sesión NUEVA (identificador recién creado), marcada como «desde la app»: 12 horas, sin renovar.
+	s.iniciarSesionDesdeApp(w, r, u, ip)
 }

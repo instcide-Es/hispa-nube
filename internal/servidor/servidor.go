@@ -37,7 +37,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.8"
+const Version = "0.7.9"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -49,6 +49,7 @@ type claveCtx string
 
 const (
 	ctxUsuario claveCtx = "usuario"
+	ctxSesion  claveCtx = "sesion" // la sesión web de la petición (para saber si viene de la app)
 	ctxCSRF    claveCtx = "csrf"
 )
 
@@ -90,6 +91,7 @@ type Servidor struct {
 type pendiente2FA struct {
 	usuarioID int64
 	expira    time.Time
+	desdeApp  bool // el primer paso fue un pase de la app (no la contraseña): la sesión será «de la app»
 }
 
 // funcionesPlantilla son ayudantes disponibles en las plantillas (formato de fechas en español).
@@ -210,6 +212,9 @@ func (s *Servidor) Manejador() http.Handler {
 	// Pase de la app a la web (un solo uso, 60 s): abre sesión sin volver a pedir la contraseña.
 	mux.HandleFunc("GET /entrar-movil", s.entrarMovilHandler)
 	mux.HandleFunc("POST /entrar-movil", s.entrarMovilHandler) // confirmar el cambio de cuenta
+	// Volver a escribir la contraseña desde una sesión abierta con la app (W-1), para lo delicado.
+	mux.Handle("GET /confirmar", s.conAuth(s.confirmarFormHandler))
+	mux.Handle("POST /confirmar", s.conAuth(s.confirmarHacerHandler))
 
 	// Enlaces públicos (compartir con gente SIN cuenta). Son las ÚNICAS páginas sin login además
 	// de /acceder, /salud y /emparejar. No pasan por conAuth.
@@ -230,8 +235,8 @@ func (s *Servidor) Manejador() http.Handler {
 
 	// Protegidas (requieren sesión).
 	mux.Handle("POST /salir", s.conAuth(s.salirHandler))
-	mux.Handle("GET /conectar-movil", s.conAuth(s.conectarMovilPaginaHandler))
-	mux.Handle("GET /conectar-movil/qr", s.conAuth(s.conectarMovilQrHandler))
+	mux.Handle("GET /conectar-movil", s.conIdentidad(s.conectarMovilPaginaHandler))
+	mux.Handle("GET /conectar-movil/qr", s.conIdentidad(s.conectarMovilQrHandler))
 	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
 	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
 	mux.Handle("GET /subir", s.conAuth(s.subirPaginaHandler))
@@ -358,13 +363,14 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("GET /archivos/version/{id}/descargar", s.conAuth(s.archVersionDescargarHandler))
 	mux.Handle("POST /archivos/version/{id}/restaurar", s.conAuth(s.archVersionRestaurarHandler))
 
-	// Seguridad / segundo factor (2FA) del propio usuario (fase 5a).
+	// Seguridad / segundo factor (2FA) del propio usuario (fase 5a). Ver la página vale con cualquier
+	// sesión; CAMBIAR algo exige haber escrito la contraseña en este navegador (conIdentidad, W-1).
 	mux.Handle("GET /seguridad", s.conAuth(s.seguridadPaginaHandler))
-	mux.Handle("GET /seguridad/2fa/qr", s.conAuth(s.seguridad2FAQrHandler))
-	mux.Handle("POST /seguridad/2fa/iniciar", s.conAuth(s.seguridad2FAIniciarHandler))
-	mux.Handle("POST /seguridad/2fa/activar", s.conAuth(s.seguridad2FAActivarHandler))
-	mux.Handle("POST /seguridad/2fa/desactivar", s.conAuth(s.seguridad2FADesactivarHandler))
-	mux.Handle("POST /seguridad/2fa/recuperacion", s.conAuth(s.seguridad2FARecuperacionHandler))
+	mux.Handle("GET /seguridad/2fa/qr", s.conIdentidad(s.seguridad2FAQrHandler))
+	mux.Handle("POST /seguridad/2fa/iniciar", s.conIdentidad(s.seguridad2FAIniciarHandler))
+	mux.Handle("POST /seguridad/2fa/activar", s.conIdentidad(s.seguridad2FAActivarHandler))
+	mux.Handle("POST /seguridad/2fa/desactivar", s.conIdentidad(s.seguridad2FADesactivarHandler))
+	mux.Handle("POST /seguridad/2fa/recuperacion", s.conIdentidad(s.seguridad2FARecuperacionHandler))
 
 	// Ajustes y 2FA desde el panel de administración (fase 5a).
 	mux.Handle("POST /admin/ajustes", s.conAdmin(s.adminAjustesHandler))
@@ -397,15 +403,15 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /calendario/{id}/borrar", s.conAuth(s.eventoBorrarHandler))
 
 	// Contraseñas de aplicación (gestión desde la página de Seguridad).
-	mux.Handle("POST /seguridad/app/crear", s.conAuth(s.appPassCrearHandler))
-	mux.Handle("POST /seguridad/app/{id}/revocar", s.conAuth(s.appPassRevocarHandler))
+	mux.Handle("POST /seguridad/app/crear", s.conIdentidad(s.appPassCrearHandler))
+	mux.Handle("POST /seguridad/app/{id}/revocar", s.conIdentidad(s.appPassRevocarHandler))
 
 	// Cambiar MI propia contraseña (pidiendo la actual) y gestionar MIS dispositivos y sesiones.
-	mux.Handle("POST /seguridad/contrasena", s.conAuth(s.miContrasenaHandler))                   // N-2
-	mux.Handle("POST /seguridad/sesiones/cerrar-otras", s.conAuth(s.cerrarOtrasSesionesHandler)) // N-12
-	mux.Handle("POST /seguridad/sesiones/cerrar-todas", s.conAuth(s.cerrarTodasSesionesHandler)) // N-2/N-12
-	mux.Handle("POST /seguridad/sesiones/{id}/cerrar", s.conAuth(s.cerrarUnaSesionHandler))      // N-12
-	mux.Handle("POST /seguridad/tokens/{id}/revocar", s.conAuth(s.revocarTokenAppHandler))       // N-12
+	mux.Handle("POST /seguridad/contrasena", s.conIdentidad(s.miContrasenaHandler))                   // N-2
+	mux.Handle("POST /seguridad/sesiones/cerrar-otras", s.conIdentidad(s.cerrarOtrasSesionesHandler)) // N-12
+	mux.Handle("POST /seguridad/sesiones/cerrar-todas", s.conIdentidad(s.cerrarTodasSesionesHandler)) // N-2/N-12
+	mux.Handle("POST /seguridad/sesiones/{id}/cerrar", s.conIdentidad(s.cerrarUnaSesionHandler))      // N-12
+	mux.Handle("POST /seguridad/tokens/{id}/revocar", s.conIdentidad(s.revocarTokenAppHandler))       // N-12
 
 	return s.conCabecerasSeguridad(s.conRegistro(s.conCSRF(mux)))
 }
@@ -414,7 +420,7 @@ func (s *Servidor) Manejador() http.Handler {
 // tenerlo activado (lo justo para activarlo o salir).
 func rutaPermitidaSin2FA(ruta string) bool {
 	switch ruta {
-	case "/salir", "/seguridad", "/seguridad/2fa/qr", "/seguridad/2fa/iniciar",
+	case "/salir", "/confirmar", "/seguridad", "/seguridad/2fa/qr", "/seguridad/2fa/iniciar",
 		"/seguridad/2fa/activar", "/seguridad/2fa/desactivar", "/seguridad/2fa/recuperacion":
 		return true
 	}
@@ -483,7 +489,7 @@ func (s *Servidor) conCSRF(siguiente http.Handler) http.Handler {
 // conAuth exige sesión válida. Sin ella, redirige al acceso (páginas) o responde 401 (API/recursos).
 func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u := s.usuarioDeSesion(r)
+		u, ses := s.sesionActual(r)
 		if u == nil {
 			if esPagina(r.URL.Path) {
 				http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
@@ -503,6 +509,7 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUsuario, u)
+		ctx = context.WithValue(ctx, ctxSesion, ses)
 		h(w, r.WithContext(ctx))
 	})
 }
@@ -573,27 +580,34 @@ func (s *Servidor) cookie(r *http.Request, nombre, valor string, maxEdad int) *h
 }
 
 func (s *Servidor) usuarioDeSesion(r *http.Request) *usuarios.Usuario {
+	u, _ := s.sesionActual(r)
+	return u
+}
+
+// sesionActual devuelve el usuario de la cookie de sesión de este navegador y la propia sesión
+// (de la que se saca si se abrió con la contraseña o con un pase de la app). (nil, nil) si no hay.
+func (s *Servidor) sesionActual(r *http.Request) (*usuarios.Usuario, *sesiones.Sesion) {
 	c, err := r.Cookie(cookieSesion)
 	if err != nil || c.Value == "" {
-		return nil
+		return nil, nil
 	}
 	ctx := r.Context()
 	ses, err := sesiones.Obtener(ctx, s.bd, c.Value)
 	if err != nil || ses == nil {
-		return nil
+		return nil, nil
 	}
 	u, err := usuarios.ObtenerPorID(ctx, s.bd, ses.UsuarioID)
 	if err != nil || u == nil {
-		return nil
+		return nil, nil
 	}
 	// Cuenta deshabilitada por el administrador: la sesión ya no vale. La borramos y la tratamos
 	// como si no hubiera sesión (N-1: deshabilitar una cuenta la echa también de la web, al
 	// instante, aunque tuviera la sesión abierta).
 	if !u.Habilitado {
 		_ = sesiones.Borrar(ctx, s.bd, c.Value)
-		return nil
+		return nil, nil
 	}
-	return u
+	return u, ses
 }
 
 func usuarioActual(r *http.Request) *usuarios.Usuario {
@@ -703,7 +717,7 @@ func esMetodoInseguro(m string) bool {
 
 func esPagina(ruta string) bool {
 	switch ruta {
-	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil",
+	case "/fotos", "/subir", "/albumes", "/admin", "/conectar-movil", "/confirmar",
 		"/compartido", "/compartido-conmigo", "/admin/compartido",
 		"/archivos", "/papelera", "/papelera-fotos", "/favoritos", "/buscar",
 		"/recuerdos", "/repetidas", "/avisos", "/seguridad",
