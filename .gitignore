@@ -10,3 +10,6 @@
 # Fases siguientes (nunca al repositorio: son datos de usuario)
 /originales/
 /miniaturas/
+
+# Caché y telemetría de Go del HOME de la cuenta de servicio (N-9: nunca al repo)
+.config/
