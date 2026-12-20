@@ -36,6 +36,44 @@ func Borrar(ctx context.Context, bd *sql.DB, id, usuarioID int64) error {
 	return nil
 }
 
+// BorrarVarios manda a la papelera una LISTA de fotos del usuario en UNA sola operación (para
+// borrar en bloque una selección: un día entero, una colección por origen o un rango, sin hacer
+// mil peticiones). Es borrado blando (borrado = 1, borrado_en), el mismo de siempre: nada se
+// destruye, todo queda recuperable desde la papelera. Devuelve cuántas se enviaron a la papelera.
+func BorrarVarios(ctx context.Context, bd *sql.DB, ids []int64, usuarioID int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	ahora := time.Now().UTC().Format(time.RFC3339)
+	var total int64
+	// En tandas, por si la selección es enorme (tope de variables de SQLite).
+	const tanda = 400
+	for inicio := 0; inicio < len(ids); inicio += tanda {
+		fin := inicio + tanda
+		if fin > len(ids) {
+			fin = len(ids)
+		}
+		trozo := ids[inicio:fin]
+		marcas := make([]string, len(trozo))
+		args := make([]any, 0, len(trozo)+2)
+		args = append(args, ahora)
+		for i, id := range trozo {
+			marcas[i] = "?"
+			args = append(args, id)
+		}
+		args = append(args, usuarioID)
+		consulta := `UPDATE fotos SET borrado = 1, borrado_en = ?
+		              WHERE id IN (` + strings.Join(marcas, ",") + `) AND usuario_id = ? AND borrado = 0`
+		res, err := bd.ExecContext(ctx, consulta, args...)
+		if err != nil {
+			return int(total), err
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	return int(total), nil
+}
+
 // Restaurar saca una foto de la papelera.
 func Restaurar(ctx context.Context, bd *sql.DB, id, usuarioID int64) error {
 	res, err := bd.ExecContext(ctx,

@@ -386,10 +386,34 @@
       if (c) c.classList.toggle("sel", on);
     }
 
+    const btnBorrarSel = document.getElementById("btn-borrar-sel");
+
     function refrescar() {
       textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas");
       barraSel.hidden = !_modoSel;
+      if (btnBorrarSel) {
+        btnBorrarSel.textContent = "🗑️ Borrar seleccionadas" + (seleccion.size ? " (" + seleccion.size + ")" : "");
+        btnBorrarSel.disabled = seleccion.size === 0;
+      }
       pintarCabeceras();
+    }
+
+    async function borrarSeleccionadas() {
+      const ids = [...seleccion];
+      if (!ids.length) { alert("Primero marca las fotos que quieras borrar."); return; }
+      const n = ids.length;
+      if (!confirm("¿Borrar " + n + (n === 1 ? " foto?" : " fotos?") +
+          "\n\nIrán a la papelera de fotos; podrás recuperarlas desde allí.")) return;
+      try {
+        const r = await api(U("/api/fotos/borrar"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fotos: ids }),
+        });
+        const d = await r.json();
+        if (!r.ok) { alert(d.error || "No se pudieron borrar."); return; }
+        avisar((d.borradas || n) + " enviada(s) a la papelera");
+        setTimeout(() => location.reload(), 700);
+      } catch (e) { alert("No se pudieron borrar."); }
     }
 
     function pintarCabeceras() {
@@ -500,6 +524,7 @@
       if (!seleccion.size) { alert("Primero toca las fotos que quieras."); return; }
       elegirAlbum([...seleccion]);
     };
+    if (btnBorrarSel) btnBorrarSel.onclick = () => borrarSeleccionadas();
   }
 
   // =======================================================================================

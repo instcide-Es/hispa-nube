@@ -239,7 +239,8 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("GET /conectar-movil/qr", s.conIdentidad(s.conectarMovilQrHandler))
 	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
 	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
-	mux.Handle("GET /api/fotos/ids", s.conAuth(s.apiFotosIDsHandler)) // ids para «Seleccionar todo»
+	mux.Handle("GET /api/fotos/ids", s.conAuth(s.apiFotosIDsHandler))      // ids para «Seleccionar todo»
+	mux.Handle("POST /api/fotos/borrar", s.conAuth(s.apiFotosBorrarHandler)) // borrado en bloque a la papelera
 	mux.Handle("GET /origenes", s.conAuth(s.origenesPaginaHandler))   // colecciones por procedencia
 	mux.Handle("GET /api/origenes", s.conAuth(s.apiOrigenesHandler))
 	mux.Handle("GET /origen", s.conAuth(s.origenPaginaHandler)) // una colección (?o=nombre)

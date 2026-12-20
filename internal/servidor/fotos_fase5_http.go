@@ -31,6 +31,27 @@ func esFetch(r *http.Request) bool {
 
 // --- Borrar / restaurar / purgar / favorito una foto -----------------------------------------
 
+// apiFotosBorrarHandler envía a la papelera una LISTA de fotos de una sola vez (borrado en bloque
+// de una selección: un día, una colección por origen o un rango). Es el MISMO borrado blando que
+// el individual (borrado = 1); nada se destruye y todo se recupera desde la papelera. Una sola
+// petición en vez de mil, acotada al usuario.
+func (s *Servidor) apiFotosBorrarHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	ids := idsDeJSON(leerJSON(r))
+	if len(ids) == 0 {
+		escribirJSON(w, http.StatusBadRequest, map[string]string{"error": "no se indicaron fotos"})
+		return
+	}
+	n, err := fotos.BorrarVarios(r.Context(), s.bd, ids, u.ID)
+	if err != nil {
+		s.registro.Error("borrado en bloque de fotos", "error", err)
+		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudieron borrar"})
+		return
+	}
+	go s.recalcularAvisos(contextoFondo(), u)
+	escribirJSON(w, http.StatusOK, map[string]any{"borradas": n})
+}
+
 func (s *Servidor) fotoBorrarHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	if err := fotos.Borrar(r.Context(), s.bd, idDeRuta(r), u.ID); err != nil {
