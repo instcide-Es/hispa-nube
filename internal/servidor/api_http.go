@@ -225,10 +225,9 @@ func (s *Servidor) apiYoHandler(w http.ResponseWriter, r *http.Request) {
 		"nombre":   u.Nombre,
 		"es_admin": u.EsAdmin,
 	}
-	// La versión solo a quien está en local/LAN (N-18): la app, que entra desde fuera, no la recibe.
-	if esLocalOLan(ipCliente(r)) {
-		resp["version"] = Version
-	}
+	// La versión se incluye para cualquier usuario AUTENTICADO: a quien ya tiene sesión no le
+	// es una fuga, y mantiene compatible a la app ya instalada que la espera (N-18 revisado).
+	resp["version"] = Version
 	escribirJSON(w, http.StatusOK, resp)
 }
 
