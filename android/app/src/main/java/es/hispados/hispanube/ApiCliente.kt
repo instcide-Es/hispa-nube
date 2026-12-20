@@ -9,18 +9,19 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Error de lógica de la API (p. ej. contraseña incorrecta). No es un corte de red. */
-class ApiError(mensaje: String) : Exception(mensaje)
+/** Error de lógica de la API (p. ej. contraseña incorrecta). No es un corte de red.
+ *  «codigo» es el código HTTP con el que contestó el servidor (0 si no viene de una respuesta). */
+class ApiError(mensaje: String, val codigo: Int = 0) : Exception(mensaje)
 
 /** Resultado de iniciar una subida. */
 data class IniSubida(val estado: String, val subidaId: String, val recibido: Long)
 
 /**
  * Cliente de la API de Hispa Nube para la app. Habla HTTP/JSON sobre HTTPS con la URL que el
- * usuario configura. Las operaciones que cambian red lanzan IOException (para que WorkManager
- * reintente); los errores de lógica lanzan ApiError.
+ * usuario configura. Los cortes de red y lo pasajero lanzan IOException (para que WorkManager
+ * reintente); cuando el servidor rechaza la petición, ApiError con su código HTTP.
  */
-class ApiCliente(baseUrl: String, private val token: String?) {
+class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
     private val base = baseUrl.trim().trimEnd('/')
 
     private fun abrir(ruta: String, metodo: String): HttpURLConnection {
@@ -129,42 +130,59 @@ class ApiCliente(baseUrl: String, private val token: String?) {
         finally { c.disconnect() }
     }
 
-    /** De una lista de hashes, cuáles ya están en la nube. */
-    fun tiene(hashes: List<String>): Set<String> {
-        val c = abrir("/api/v1/tiene", "POST")
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
+    /**
+     * Petición de la COPIA (subidas): manda el cuerpo, lee la respuesta y la clasifica.
+     *  - código aceptado → devuelve lo que saque «usar» del JSON;
+     *  - el servidor RECHAZA (4xx salvo 408/429) → ApiError con su código, para que la copia
+     *    decida (saltar la foto, pedir que vuelva a entrar, avisar de que no hay espacio…);
+     *  - lo pasajero (red, 5xx, 408, 429, respuesta ilegible) → IOException: se reintenta luego.
+     */
+    private fun <T> pedir(
+        c: HttpURLConnection, cuerpo: ByteArray?, largo: Int = cuerpo?.size ?: 0,
+        aceptados: Set<Int> = setOf(200), usar: (Int, JSONObject) -> T
+    ): T {
         try {
-            val arr = JSONArray(); hashes.forEach { arr.put(it) }
-            c.outputStream.use { it.write(JSONObject().put("hashes", arr).toString().toByteArray()) }
-            val j = JSONObject(leer(c))
-            if (c.responseCode != 200) throw IOException("respuesta " + c.responseCode)
-            val out = HashSet<String>()
-            val t = j.optJSONArray("tiene") ?: JSONArray()
-            for (i in 0 until t.length()) out.add(t.getString(i))
-            return out
-        } catch (e: Exception) { throw IOException("sin conexión", e) }
+            if (cuerpo != null) c.outputStream.use { it.write(cuerpo, 0, largo) }
+            val codigo = c.responseCode
+            val txt = leer(c)
+            if (codigo !in aceptados) {
+                if (clasificarFallo(codigo) == ClaseFallo.REINTENTAR) throw IOException("respuesta $codigo")
+                val motivo = try { JSONObject(txt).optString("error", "") } catch (e: Exception) { "" }
+                throw ApiError(motivo.ifBlank { "respuesta $codigo" }, codigo)
+            }
+            return usar(codigo, JSONObject(txt))
+        } catch (e: ApiError) { throw e }
+        catch (e: IOException) { throw e }
+        catch (e: Exception) { throw IOException("sin conexión", e) }
         finally { c.disconnect() }
     }
 
-    fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long): IniSubida {
-        val c = abrir("/api/v1/subida/iniciar", "POST")
+    private fun json(c: HttpURLConnection) {
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
-        try {
-            val cuerpo = JSONObject().put("hash", hash).put("nombre", nombre)
-                .put("tamano", tamano).put("tomada_ms", tomadaMs)
-            c.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
-            val j = JSONObject(leer(c))
-            when (c.responseCode) {
-                200 -> return IniSubida(j.optString("estado", "continuar"),
-                    j.optString("subida_id", ""), j.optLong("recibido", 0))
-                413 -> throw ApiError(j.optString("error", "sin espacio"))
-                else -> throw IOException("respuesta " + c.responseCode)
-            }
-        } catch (e: ApiError) { throw e }
-        catch (e: Exception) { throw IOException("sin conexión", e) }
-        finally { c.disconnect() }
+    }
+
+    /** De una lista de hashes, cuáles ya están en la nube. */
+    override fun tiene(hashes: List<String>): Set<String> {
+        val c = abrir("/api/v1/tiene", "POST")
+        json(c)
+        val arr = JSONArray(); hashes.forEach { arr.put(it) }
+        return pedir(c, JSONObject().put("hashes", arr).toString().toByteArray()) { _, j ->
+            val out = HashSet<String>()
+            val t = j.optJSONArray("tiene") ?: JSONArray()
+            for (i in 0 until t.length()) out.add(t.getString(i))
+            out
+        }
+    }
+
+    override fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long): IniSubida {
+        val c = abrir("/api/v1/subida/iniciar", "POST")
+        json(c)
+        val cuerpo = JSONObject().put("hash", hash).put("nombre", nombre)
+            .put("tamano", tamano).put("tomada_ms", tomadaMs)
+        return pedir(c, cuerpo.toString().toByteArray()) { _, j ->
+            IniSubida(j.optString("estado", "continuar"), j.optString("subida_id", ""), j.optLong("recibido", 0))
+        }
     }
 
     /** Sube un trozo en «offset». Devuelve los bytes recibidos por el servidor tras el envío.
@@ -174,39 +192,21 @@ class ApiCliente(baseUrl: String, private val token: String?) {
         c.doOutput = true
         c.setFixedLengthStreamingMode(largo)
         c.setRequestProperty("Content-Type", "application/octet-stream")
-        try {
-            c.outputStream.use { it.write(datos, 0, largo) }
-            val j = JSONObject(leer(c))
-            // Tanto 200 como 409 traen «recibido» para que el móvil sepa por dónde va.
-            if (c.responseCode == 200 || c.responseCode == 409) return j.optLong("recibido", offset)
-            throw IOException("respuesta " + c.responseCode)
-        } catch (e: Exception) { throw IOException("sin conexión", e) }
-        finally { c.disconnect() }
+        // Tanto 200 como 409 traen «recibido» para que el móvil sepa por dónde va.
+        return pedir(c, datos, largo, setOf(200, 409)) { _, j -> j.optLong("recibido", offset) }
     }
 
     /** Pregunta cuántos bytes tiene ya el servidor de esta subida. */
-    fun subidaRecibido(id: String): Long {
+    override fun subidaRecibido(id: String): Long {
         val c = abrir("/api/v1/subida/$id", "GET")
-        try {
-            val j = JSONObject(leer(c))
-            if (c.responseCode == 200) return j.optLong("recibido", 0)
-            throw IOException("respuesta " + c.responseCode)
-        } catch (e: Exception) { throw IOException("sin conexión", e) }
-        finally { c.disconnect() }
+        return pedir(c, null) { _, j -> j.optLong("recibido", 0) }
     }
 
     /** Cierra la subida: verifica y guarda. Devuelve el estado ("guardada"/"duplicada"). */
-    fun subidaCompletar(id: String): String {
+    override fun subidaCompletar(id: String): String {
         val c = abrir("/api/v1/subida/$id/completar", "POST")
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        try {
-            c.outputStream.use { it.write("{}".toByteArray()) }
-            val j = JSONObject(leer(c))
-            if (c.responseCode == 200) return j.optString("estado", "guardada")
-            throw IOException("respuesta " + c.responseCode)
-        } catch (e: Exception) { throw IOException("sin conexión", e) }
-        finally { c.disconnect() }
+        json(c)
+        return pedir(c, "{}".toByteArray()) { _, j -> j.optString("estado", "guardada") }
     }
 
     /** Revoca el token de este móvil en el servidor (al cerrar sesión). */

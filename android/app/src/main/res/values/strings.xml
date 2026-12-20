@@ -13,6 +13,7 @@
     <string name="estado_sin_permiso">Falta dar permiso para ver las fotos</string>
     <string name="estado_sin_avisos">Falta permitir los avisos</string>
     <string name="mensaje_sin_avisos">La copia necesita poder enseñar su aviso mientras trabaja. Pulsa otra vez el botón y permite los avisos de Hispa Nube.</string>
+    <string name="estado_detenida">La copia se ha parado</string>
 
     <string name="bateria_aviso">IMPORTANTE para que la copia no se pare</string>
     <string name="bateria_texto">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, pulsa el botón de abajo y elige «Permitir».</string>

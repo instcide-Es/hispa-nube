@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
             !tienePermisoFotos() -> getString(R.string.estado_sin_permiso)
             !Ajustes.copiaActiva -> getString(R.string.estado_pausa)
             !tienePermisoAvisos() -> getString(R.string.estado_sin_avisos)
+            Ajustes.ultDetenida(this) -> getString(R.string.estado_detenida)
             Ajustes.ultPendientes(this) == 0 -> getString(R.string.estado_todo_guardado)
             else -> getString(R.string.estado_copiando)
         }
@@ -141,7 +142,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (n >= 0) {
                     val copiadas = Ajustes.ultCopiadas(applicationContext)
-                    tPendientes.text = "Pendientes: " + (n - copiadas).coerceAtLeast(0)
+                    val fallidas = Ajustes.ultFallidas(applicationContext)
+                    tPendientes.text = "Pendientes: " + (n - copiadas - fallidas).coerceAtLeast(0)
                 }
             }
         }
@@ -153,12 +155,20 @@ class MainActivity : AppCompatActivity() {
                 val c = wi.progress.getInt("copiadas", -1)
                 val t = wi.progress.getInt("total", -1)
                 val msg = wi.progress.getString("mensaje")
+                val f = wi.progress.getInt("fallidas", 0)
                 if (c >= 0 && t >= 0) {
                     tCopiadas.text = "Copiadas: $c"
-                    tPendientes.text = "Pendientes: " + (t - c).coerceAtLeast(0)
+                    tPendientes.text = "Pendientes: " + (t - c - f).coerceAtLeast(0)
                 }
                 if (!msg.isNullOrBlank()) tMensaje.text = msg
-                if (wi.state == WorkInfo.State.RUNNING) tEstado.text = getString(R.string.estado_copiando)
+                if (wi.state == WorkInfo.State.RUNNING) {
+                    tEstado.text = getString(R.string.estado_copiando)
+                } else {
+                    // La pasada ha terminado (o espera red): se enseña cómo ha quedado de verdad
+                    // —todo guardado, parada por falta de espacio, hay que volver a entrar…—, no
+                    // el último «Copiando…» que hubiera en pantalla.
+                    refrescar()
+                }
             }
         }
         WorkManager.getInstance(this)
@@ -193,6 +203,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun copiarAhora() {
+        // Lo pide la persona: se da otra oportunidad a las que no se pudieron copiar.
+        try {
+            val base = BaseLocal(applicationContext)
+            try { base.olvidarFallos() } finally { base.close() }
+        } catch (t: Throwable) {
+            // Si no se puede, se copia igual; las que fallaron se volverán a probar más adelante.
+        }
         Programador.copiarAhora(this)
         tMensaje.text = "Buscando fotos nuevas…"
     }

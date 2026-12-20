@@ -269,12 +269,15 @@ class AjustesActivity : AppCompatActivity() {
 
     private fun guardar() {
         Ajustes.servidorUrl = eUrl.text.toString()
+        val cambiaRed = Ajustes.soloWifi != cWifi.isChecked
         Ajustes.soloWifi = cWifi.isChecked
         if (checksCarpetas.isNotEmpty()) {
             val sel = checksCarpetas.filter { it.second.isChecked }.map { it.first }.toSet()
             Ajustes.buckets = sel
         }
-        if (Ajustes.copiaActiva) Programador.programar(this)
+        if (Ajustes.copiaActiva) {
+            if (cambiaRed) Programador.reprogramar(this) else Programador.programar(this)
+        }
         Toast.makeText(this, "Ajustes guardados.", Toast.LENGTH_SHORT).show()
         finish()
     }

@@ -5,7 +5,9 @@ package es.hispados.hispanube
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -42,16 +44,23 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 // sin primer plano; se sigue
             }
             val estado = withContext(Dispatchers.IO) {
-                Sincronizador.sincronizar(applicationContext) { e ->
+                Sincronizador.sincronizar(applicationContext, parar = { isStopped }) { e ->
                     actualizarAviso(e.mensaje + "  (" + e.copiadas + "/" + e.total + ")")
                     setProgressAsync(
                         workDataOf(
-                            "copiadas" to e.copiadas, "total" to e.total, "mensaje" to e.mensaje
+                            "copiadas" to e.copiadas, "total" to e.total, "mensaje" to e.mensaje,
+                            "fallidas" to e.fallidas
                         )
                     )
                 }
             }
-            Ajustes.guardarEstado(applicationContext, estado.copiadas, estado.pendientes, estado.mensaje)
+            Ajustes.guardarEstado(
+                applicationContext, estado.copiadas, estado.pendientes, estado.mensaje,
+                estado.fallidas, estado.detenida
+            )
+            avisarParada(estado)
+            // Si se paró por algo que tiene que arreglar la persona (volver a entrar, sin espacio),
+            // insistir enseguida no sirve: la copia periódica lo vuelve a intentar más tarde.
             Result.success()
         } catch (c: CancellationException) {
             throw c // Android o el usuario pararon el trabajo: no es un fallo
@@ -62,6 +71,55 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             // CUALQUIER otro fallo (parseo, servicio en primer plano, memoria…): no tumbar el
             // proceso nunca; se reintenta más tarde. La pantalla de la app sigue abriéndose igual.
             Result.retry()
+        } finally {
+            retirarAviso()
+        }
+    }
+
+    /**
+     * Quita el aviso de «copiando» si se ha quedado huérfano. Mientras el servicio en primer plano
+     * sigue en marcha Android ignora esta orden (el aviso es suyo), así que solo hace efecto cuando
+     * el trabajo se paró y una actualización tardía del aviso lo dejó fijo sin nadie detrás.
+     */
+    private fun retirarAviso() {
+        try {
+            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(NOTIF_ID)
+        } catch (t: Throwable) {
+            // nada: es solo limpieza
+        }
+    }
+
+    /**
+     * Si la copia se ha parado por algo que solo puede arreglar la persona, se le dice con un
+     * aviso normal (no se queda callada reintentando). Una vez por motivo, no en cada pasada.
+     */
+    private fun avisarParada(estado: EstadoCopia) {
+        try {
+            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!estado.detenida) {
+                nm.cancel(NOTIF_PARADA_ID)
+                Ajustes.ultimoAvisoParada = ""
+                return
+            }
+            if (Ajustes.ultimoAvisoParada == estado.mensaje) return
+            val abrir = PendingIntent.getActivity(
+                applicationContext, 0,
+                Intent(applicationContext, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(applicationContext, CANAL)
+                .setContentTitle("Hispa Nube: la copia se ha parado")
+                .setContentText(estado.mensaje)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(estado.mensaje))
+                .setSmallIcon(R.drawable.ic_nube)
+                .setContentIntent(abrir)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(NOTIF_PARADA_ID, notif)
+            Ajustes.ultimoAvisoParada = estado.mensaje
+        } catch (t: Throwable) {
+            // El aviso es una ayuda: si no se puede poner, la pantalla de la app lo dice igual.
         }
     }
 
@@ -84,13 +142,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             .build()
 
     private fun actualizarAviso(texto: String) {
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID, construirNotif(texto))
+        if (isStopped) return // el trabajo ya está parado: no dejar un aviso fijo sin nadie detrás
+        try {
+            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIF_ID, construirNotif(texto))
+        } catch (t: Throwable) {
+            // Un aviso que no se puede actualizar no debe parar la copia.
+        }
     }
 
     companion object {
         const val CANAL = "copia"
         const val NOTIF_ID = 4201
+        const val NOTIF_PARADA_ID = 4202
         const val TRABAJO_PERIODICO = "hispa_nube_copia_periodica"
         const val TRABAJO_AHORA = "hispa_nube_copia_ahora"
     }

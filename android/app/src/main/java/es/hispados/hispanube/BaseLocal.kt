@@ -13,8 +13,12 @@ import android.database.sqlite.SQLiteOpenHelper
  * su fecha de modificación) y guarda el hash calculado para no recalcularlo cada vez. Así, aunque
  * se reinstale la app, lo ya subido no se vuelve a subir (y, si se reinstala y se pierde esta
  * base, el servidor igualmente rechaza los duplicados por su hash).
+ *
+ * También recuerda las que NO se pudieron copiar (estado «fallida»): no se reintentan en cada
+ * pasada para que una sola foto rechazada no frene a las demás. Se vuelven a probar si el fichero
+ * cambia, al cabo de una semana o cuando la persona pulsa «Copiar ahora».
  */
-class BaseLocal(ctx: Context) : SQLiteOpenHelper(ctx, "hispa_local.db", null, 1) {
+class BaseLocal(ctx: Context) : SQLiteOpenHelper(ctx, "hispa_local.db", null, 2), RegistroCopia {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -22,46 +26,91 @@ class BaseLocal(ctx: Context) : SQLiteOpenHelper(ctx, "hispa_local.db", null, 1)
                  media_id  INTEGER PRIMARY KEY,
                  fecha_mod INTEGER NOT NULL,
                  hash      TEXT,
-                 estado    TEXT NOT NULL DEFAULT 'pendiente'
+                 estado    TEXT NOT NULL DEFAULT 'pendiente',
+                 fallos    INTEGER NOT NULL DEFAULT 0,
+                 fallo_ms  INTEGER NOT NULL DEFAULT 0
                )"""
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
+        if (oldV < 2) {
+            db.execSQL("ALTER TABLE medios ADD COLUMN fallos INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE medios ADD COLUMN fallo_ms INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 
-    /** ¿Hay que (re)subir este medio? Sí si no está o cambió su fecha o no está «copiada». */
-    fun necesitaSubir(id: Long, fechaMod: Long): Boolean {
+    override fun situacion(e: Elemento): Situacion {
         readableDatabase.rawQuery(
-            "SELECT fecha_mod, estado FROM medios WHERE media_id = ?", arrayOf(id.toString())
+            "SELECT fecha_mod, estado, fallo_ms FROM medios WHERE media_id = ?", arrayOf(e.id.toString())
         ).use { c ->
-            if (!c.moveToFirst()) return true
-            val fm = c.getLong(0); val est = c.getString(1)
-            return fm != fechaMod || est != "copiada"
+            if (!c.moveToFirst()) return Situacion.PENDIENTE
+            if (c.getLong(0) != e.fechaModMs) return Situacion.PENDIENTE // el fichero cambió
+            return when (c.getString(1)) {
+                "copiada" -> Situacion.COPIADA
+                "fallida" ->
+                    if (System.currentTimeMillis() - c.getLong(2) < REINTENTO_FALLIDA_MS) Situacion.FALLIDA
+                    else Situacion.PENDIENTE // ha pasado una semana: se le da otra oportunidad
+                else -> Situacion.PENDIENTE
+            }
         }
     }
 
     /** Hash ya calculado para (id, fecha), o null si hay que calcularlo. */
-    fun hashGuardado(id: Long, fechaMod: Long): String? {
+    override fun hashGuardado(e: Elemento): String? {
         readableDatabase.rawQuery(
-            "SELECT fecha_mod, hash FROM medios WHERE media_id = ?", arrayOf(id.toString())
+            "SELECT fecha_mod, hash FROM medios WHERE media_id = ?", arrayOf(e.id.toString())
         ).use { c ->
             if (!c.moveToFirst()) return null
-            if (c.getLong(0) != fechaMod) return null
+            if (c.getLong(0) != e.fechaModMs) return null
             return c.getString(1)
         }
     }
 
-    fun guardarHash(id: Long, fechaMod: Long, hash: String) {
+    override fun guardarHash(e: Elemento, hash: String) {
         val v = ContentValues().apply {
-            put("media_id", id); put("fecha_mod", fechaMod); put("hash", hash); put("estado", "pendiente")
+            put("media_id", e.id); put("fecha_mod", e.fechaModMs); put("hash", hash); put("estado", "pendiente")
         }
         writableDatabase.insertWithOnConflict("medios", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun marcarCopiada(id: Long, fechaMod: Long, hash: String) {
+    override fun marcarCopiada(e: Elemento, hash: String) {
         val v = ContentValues().apply {
-            put("media_id", id); put("fecha_mod", fechaMod); put("hash", hash); put("estado", "copiada")
+            put("media_id", e.id); put("fecha_mod", e.fechaModMs); put("hash", hash); put("estado", "copiada")
         }
         writableDatabase.insertWithOnConflict("medios", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun anotarFallo(e: Elemento, hash: String?, definitivo: Boolean): Boolean {
+        val db = writableDatabase
+        var fallos = 0
+        db.rawQuery(
+            "SELECT fecha_mod, fallos FROM medios WHERE media_id = ?", arrayOf(e.id.toString())
+        ).use { c ->
+            if (c.moveToFirst() && c.getLong(0) == e.fechaModMs) fallos = c.getInt(1)
+        }
+        fallos++
+        val fallida = definitivo || fallos >= MAX_FALLOS
+        val v = ContentValues().apply {
+            put("media_id", e.id); put("fecha_mod", e.fechaModMs); put("hash", hash)
+            put("estado", if (fallida) "fallida" else "pendiente")
+            put("fallos", fallos); put("fallo_ms", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("medios", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        return fallida
+    }
+
+    /** «Copiar ahora»: la persona lo pide, así que se vuelven a probar las que no se pudieron. */
+    fun olvidarFallos() {
+        writableDatabase.execSQL(
+            "UPDATE medios SET estado = 'pendiente', fallos = 0, fallo_ms = 0 WHERE estado = 'fallida' OR fallos > 0"
+        )
+    }
+
+    companion object {
+        /** Fallos seguidos (no definitivos) de una misma foto antes de dejarla como «no se pudo». */
+        const val MAX_FALLOS = 3
+        /** Cada cuánto se vuelve a probar sola una que no se pudo. */
+        const val REINTENTO_FALLIDA_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

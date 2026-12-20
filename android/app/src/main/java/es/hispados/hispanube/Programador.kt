@@ -45,5 +45,17 @@ object Programador {
 
     fun cancelar(ctx: Context) {
         WorkManager.getInstance(ctx).cancelUniqueWork(SyncWorker.TRABAJO_PERIODICO)
+        WorkManager.getInstance(ctx).cancelUniqueWork(SyncWorker.TRABAJO_AHORA)
+    }
+
+    /**
+     * Ha cambiado «solo con Wi-Fi»: lo que estaba en cola se quedó con la condición de red de
+     * antes (un «Copiar ahora» esperando un Wi-Fi que ya no se exige no arrancaría nunca, y con
+     * él en cola los siguientes se ignoran). Se vuelve a programar todo con la condición nueva.
+     */
+    fun reprogramar(ctx: Context) {
+        WorkManager.getInstance(ctx).cancelUniqueWork(SyncWorker.TRABAJO_AHORA)
+        programar(ctx)
+        copiarAhora(ctx)
     }
 }

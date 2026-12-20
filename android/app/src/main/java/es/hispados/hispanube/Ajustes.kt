@@ -18,6 +18,9 @@ object Ajustes {
     private const val K_ULT_COPIADAS = "ult_copiadas"
     private const val K_ULT_PENDIENTES = "ult_pendientes"
     private const val K_ULT_MENSAJE = "ult_mensaje"
+    private const val K_ULT_FALLIDAS = "ult_fallidas"
+    private const val K_ULT_DETENIDA = "ult_detenida"
+    private const val K_AVISO_PARADA = "aviso_parada"
 
     private fun p(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -43,13 +46,29 @@ object Ajustes {
         get() = p(ctxGlobal).getStringSet(K_BUCKETS, emptySet()) ?: emptySet()
         set(v) { p(ctxGlobal).edit().putStringSet(K_BUCKETS, v).apply() }
 
-    fun guardarEstado(ctx: Context, copiadas: Int, pendientes: Int, mensaje: String) {
+    fun guardarEstado(
+        ctx: Context, copiadas: Int, pendientes: Int, mensaje: String,
+        fallidas: Int = 0, detenida: Boolean = false
+    ) {
         p(ctx).edit()
             .putInt(K_ULT_COPIADAS, copiadas)
             .putInt(K_ULT_PENDIENTES, pendientes)
             .putString(K_ULT_MENSAJE, mensaje)
+            .putInt(K_ULT_FALLIDAS, fallidas)
+            .putBoolean(K_ULT_DETENIDA, detenida)
             .apply()
     }
+
+    /** Las que no se pudieron copiar en la última pasada (no cuentan como pendientes). */
+    fun ultFallidas(ctx: Context) = p(ctx).getInt(K_ULT_FALLIDAS, 0)
+
+    /** La última pasada se paró por algo que tiene que arreglar la persona (ver ultMensaje). */
+    fun ultDetenida(ctx: Context) = p(ctx).getBoolean(K_ULT_DETENIDA, false)
+
+    /** Motivo de parada del que ya se avisó, para no repetir el mismo aviso en cada pasada. */
+    var ultimoAvisoParada: String
+        get() = p(ctxGlobal).getString(K_AVISO_PARADA, "") ?: ""
+        set(v) { p(ctxGlobal).edit().putString(K_AVISO_PARADA, v).apply() }
 
     fun ultCopiadas(ctx: Context) = p(ctx).getInt(K_ULT_COPIADAS, 0)
     fun ultPendientes(ctx: Context) = p(ctx).getInt(K_ULT_PENDIENTES, 0)

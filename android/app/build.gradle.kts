@@ -30,6 +30,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // Las pruebas de la lógica de copia corren en la JVM, sin móvil ni emulador.
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         release {
             // Para la fase de pruebas se firma con la de depuración si no hay clave de release.
@@ -58,4 +63,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Escaneo de QR (login por QR): ZXing embebido (Apache-2.0).
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    // Pruebas de la lógica de copia (JVM). org.json real, porque el del SDK de pruebas va vacío.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

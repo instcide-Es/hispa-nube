@@ -4,23 +4,40 @@
 package es.hispados.hispanube
 
 import android.content.Context
-import android.net.Uri
-import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * El corazón de la copia automática: mira el carrete, calcula el sha256 de lo que falta, pregunta
  * al servidor si ya lo tiene (para no subir duplicados) y sube lo que falte por trozos, de forma
  * reanudable. Nunca confunde «el teléfono» con «la nube»: esto SOLO copia; ver las fotos es la web.
+ *
+ * Aquí está solo lo que toca Android (carrete y ficheros); las decisiones de la pasada (qué se
+ * sube, qué se salta, cuándo se para) están en Copiador, que se prueba sin móvil.
  */
 object Sincronizador {
 
-    data class EstadoCopia(val copiadas: Int, val total: Int, val mensaje: String) {
-        val pendientes: Int get() = (total - copiadas).coerceAtLeast(0)
+    /** Solo una pasada a la vez: la copia periódica y «Copiar ahora» pueden coincidir, y dos
+     *  pasadas subiendo la misma foto a la vez se estorban. La segunda espera a la primera (y al
+     *  entrar encuentra el trabajo hecho). */
+    private val cerrojo = ReentrantLock()
+
+    /**
+     * Ejecuta una pasada de copia. Lanza IOException si falla la red (para reintentar luego).
+     * «parar» dice si Android ha parado el trabajo (se fue el Wi-Fi, se desactivó la copia…): si
+     * es así se deja de subir enseguida, con CancellationException, en vez de seguir por detrás.
+     */
+    fun sincronizar(
+        ctx: Context, parar: () -> Boolean = { false }, progreso: (EstadoCopia) -> Unit
+    ): EstadoCopia = cerrojo.withLock {
+        if (parar()) throw CancellationException("copia parada")
+        pasada(ctx, parar, progreso)
     }
 
-    /** Ejecuta una pasada de copia. Lanza IOException si falla la red (para reintentar luego). */
-    fun sincronizar(ctx: Context, progreso: (EstadoCopia) -> Unit): EstadoCopia {
+    private fun pasada(ctx: Context, parar: () -> Boolean, progreso: (EstadoCopia) -> Unit): EstadoCopia {
         val url = Ajustes.servidorEfectivo
         val token = AlmacenSeguro.leerToken(ctx)
         if (url.isBlank() || token == null) {
@@ -28,106 +45,78 @@ object Sincronizador {
         }
         val api = ApiCliente(url, token)
         val base = BaseLocal(ctx)
+        try {
+            val medios = Medios.listar(ctx, Ajustes.buckets)
+            val porId = medios.associateBy { it.id }
+            val elementos = medios.map { Elemento(it.id, it.fechaModMs, it.nombre, it.tamano) }
+            return Copiador(api, base, LectorCarrete(ctx, api, porId, parar)).pasada(elementos) { e ->
+                if (parar()) throw CancellationException("copia parada")
+                progreso(e)
+            }
+        } finally {
+            base.close()
+        }
+    }
 
-        val medios = Medios.listar(ctx, Ajustes.buckets)
-        val total = medios.size
-        val pendientes = medios.filter { base.necesitaSubir(it.id, it.fechaModMs) }
-        var copiadas = total - pendientes.size
-        progreso(EstadoCopia(copiadas, total, if (pendientes.isEmpty()) "Todo guardado" else "Copiando…"))
+    /** Lee los ficheros del carrete. Todo fallo de LECTURA del móvil es MedioIlegible (no red). */
+    private class LectorCarrete(
+        private val ctx: Context,
+        private val api: ApiCliente,
+        private val porId: Map<Long, Medio>,
+        private val parar: () -> Boolean
+    ) : LectorMedios {
 
-        val tanda = ArrayList<Pair<Medio, String>>()
+        private fun abrir(e: Elemento): InputStream {
+            val m = porId[e.id] ?: throw MedioIlegible("medio desconocido")
+            return try {
+                ctx.contentResolver.openInputStream(m.uri)
+            } catch (x: Exception) {
+                throw MedioIlegible("no se pudo abrir el medio", x)
+            } ?: throw MedioIlegible("no se pudo abrir el medio")
+        }
 
-        fun vaciarTanda() {
-            if (tanda.isEmpty()) return
-            val presentes = api.tiene(tanda.map { it.second })
-            for ((m, h) in tanda) {
-                if (presentes.contains(h)) {
-                    base.marcarCopiada(m.id, m.fechaModMs, h)
-                    copiadas++
-                    progreso(EstadoCopia(copiadas, total, "Copiando…"))
+        private fun leer(ins: InputStream, buf: ByteArray): Int =
+            try { ins.read(buf) } catch (x: Exception) { throw MedioIlegible("no se pudo leer el medio", x) }
+
+        override fun sha256(e: Elemento): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            abrir(e).use {
+                val buf = ByteArray(1 shl 20)
+                while (true) {
+                    val n = leer(it, buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
                 }
             }
-            for ((m, h) in tanda) {
-                if (!presentes.contains(h)) {
-                    subirUno(ctx, api, base, m, h)
-                    copiadas++
-                    progreso(EstadoCopia(copiadas, total, "Copiando “" + m.nombre + "”…"))
+            return md.digest().joinToString("") { b -> "%02x".format(b) }
+        }
+
+        /** Envía el fichero desde el byte «desde». Devuelve true si llegó al final; false si hubo
+         *  un descuadre de offset (hay que reabrir desde lo que diga el servidor). */
+        override fun enviar(e: Elemento, subidaId: String, desde: Long): Boolean {
+            var offset = desde
+            abrir(e).use {
+                var saltar = offset
+                while (saltar > 0) {
+                    val s = try { it.skip(saltar) } catch (x: Exception) {
+                        throw MedioIlegible("no se pudo avanzar en el fichero", x)
+                    }
+                    if (s <= 0) throw MedioIlegible("no se pudo avanzar en el fichero")
+                    saltar -= s
+                }
+                val buf = ByteArray(1 shl 20) // 1 MiB por trozo
+                while (true) {
+                    val n = leer(it, buf)
+                    if (n <= 0) break
+                    // Entre trozo y trozo: si el trabajo se ha parado, no se sube ni uno más (lo
+                    // subido no se pierde: la próxima pasada sigue por donde iba).
+                    if (parar()) throw CancellationException("copia parada")
+                    val recibido = api.subidaTrozo(subidaId, offset, buf, n)
+                    if (recibido != offset + n) return false // descuadre → reabrir
+                    offset += n
                 }
             }
-            tanda.clear()
+            return true
         }
-
-        for (m in pendientes) {
-            val h = base.hashGuardado(m.id, m.fechaModMs) ?: run {
-                val calc = sha256(ctx, m.uri)
-                base.guardarHash(m.id, m.fechaModMs, calc)
-                calc
-            }
-            tanda.add(Pair(m, h))
-            if (tanda.size >= 100) vaciarTanda()
-        }
-        vaciarTanda()
-
-        val msg = if (copiadas >= total) "Todo guardado" else "Copiadas $copiadas de $total"
-        val estado = EstadoCopia(copiadas, total, msg)
-        progreso(estado)
-        return estado
-    }
-
-    private fun subirUno(ctx: Context, api: ApiCliente, base: BaseLocal, m: Medio, hash: String) {
-        val ini = api.subidaIniciar(hash, m.nombre, m.tamano, m.fechaModMs)
-        if (ini.estado == "duplicada") {
-            base.marcarCopiada(m.id, m.fechaModMs, hash)
-            return
-        }
-        val id = ini.subidaId
-        var intentos = 0
-        while (intentos < 6) {
-            val desde = if (intentos == 0) ini.recibido else api.subidaRecibido(id)
-            if (enviarArchivo(ctx, api, m, id, desde)) break
-            intentos++
-        }
-        api.subidaCompletar(id) // verifica hash+tamaño en el servidor; si falta, lanza IOException
-        base.marcarCopiada(m.id, m.fechaModMs, hash)
-    }
-
-    /** Envía el fichero desde el byte «inicio». Devuelve true si llegó al final; false si hubo un
-     *  descuadre de offset (hay que reabrir desde lo que diga el servidor). */
-    private fun enviarArchivo(ctx: Context, api: ApiCliente, m: Medio, id: String, inicio: Long): Boolean {
-        var offset = inicio
-        val ins = ctx.contentResolver.openInputStream(m.uri)
-            ?: throw IOException("no se pudo abrir el medio")
-        ins.use {
-            var saltar = offset
-            while (saltar > 0) {
-                val s = it.skip(saltar)
-                if (s <= 0) throw IOException("no se pudo avanzar en el fichero")
-                saltar -= s
-            }
-            val buf = ByteArray(1 shl 20) // 1 MiB por trozo
-            while (true) {
-                val n = it.read(buf)
-                if (n <= 0) break
-                val recibido = api.subidaTrozo(id, offset, buf, n)
-                if (recibido != offset + n) return false // descuadre → reabrir
-                offset += n
-            }
-        }
-        return true
-    }
-
-    private fun sha256(ctx: Context, uri: Uri): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val ins = ctx.contentResolver.openInputStream(uri)
-            ?: throw IOException("no se pudo leer el medio")
-        ins.use {
-            val buf = ByteArray(1 shl 20)
-            while (true) {
-                val n = it.read(buf)
-                if (n <= 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { b -> "%02x".format(b) }
     }
 }

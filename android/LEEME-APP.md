@@ -16,7 +16,12 @@ GPL-2.0 o posterior).
   fotos abre la web (no mezcla «el teléfono» con «la nube»).
 - **Abrir la web ya dentro**: «Abrir la nube en el navegador» pide al servidor un pase de un solo
   uso (dura un minuto) y el navegador entra con él, sin volver a pedir usuario y contraseña. La
-  ficha de la app nunca viaja en la dirección. Si no hay red, se abre la web como siempre.
+  ficha de la app nunca viaja en la dirección. Si no hay red, se abre la web como siempre. Esa
+  sesión web es limitada: dura 12 horas y, para Administración o Seguridad, la web pide la contraseña.
+- **Una foto que no entra no frena a las demás**: si la nube rechaza una foto (formato que no
+  admite, por ejemplo), se apunta como «no se pudo», no se reintenta en cada pasada y se sigue con
+  el resto. Si la nube está sin espacio o hay que volver a entrar, la copia se para y lo dice (en
+  pantalla y con un aviso); si es la red, se reintenta sola más tarde.
 - Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
 
 ## Compilar
@@ -27,6 +32,12 @@ Con el Android SDK (plataforma 36, build-tools) y JDK 17:
 cd android
 ./gradlew :app:assembleDebug
 # APK de depuración en app/build/outputs/apk/debug/app-debug.apk
+```
+
+Las pruebas de la lógica de copia corren en la JVM, sin móvil ni emulador:
+
+```sh
+./gradlew :app:testDebugUnitTest
 ```
 
 El `local.properties` (con `sdk.dir`) y las carpetas `build/` y `.gradle/` **no** se versionan.
