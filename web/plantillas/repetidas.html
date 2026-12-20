@@ -3,7 +3,7 @@
 <main class="contenido" data-pagina="repetidas">
   <div class="titulo-pagina">
     <h1>🧩 Puede que repetidas</h1>
-    <p class="sub">Grupos de fotos que se parecen mucho (reediciones, recortes o reenvíos). Marca las que quieras quitar; <b>nunca se borra nada solo</b>. Lo marcado va a la papelera de fotos.</p>
+    <p class="sub">Grupos de fotos que se parecen mucho (reediciones, recortes o reenvíos). Marca las que quieras quitar, o pulsa «Marcar todas menos la primera» para quedarte solo con una de cada grupo; <b>nunca se borra nada solo</b>. Lo marcado va a la papelera de fotos.</p>
   </div>
 
   {{if .Aviso}}<p class="aviso-ok">{{.Aviso}}</p>{{end}}
@@ -11,10 +11,15 @@
   {{if .Grupos}}
   <form method="post" action="{{.Prefijo}}/repetidas/borrar" data-confirmar="¿Enviar las fotos marcadas a la papelera?">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera</button></p>
+    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera<span data-cuenta-marcadas></span></button></p>
     {{range $i, $g := .Grupos}}
     <section class="grupo-repetidas">
       <h2 class="titulo-seccion">Grupo {{suma $i 1}} · {{len $g.Fotos}} parecidas</h2>
+      <p class="herramientas-grupo">
+        <button type="button" class="boton-sec" data-menos-primera>✓ Marcar todas menos la primera</button>
+        <button type="button" class="boton-sec" data-desmarcar-grupo>✕ Desmarcar el grupo</button>
+        <span class="sub" data-cuenta-grupo aria-live="polite"></span>
+      </p>
       <div class="rejilla">
         {{range $g.Fotos}}
         <label class="celda celda-elegible">
@@ -26,7 +31,7 @@
       </div>
     </section>
     {{end}}
-    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera</button></p>
+    <p class="herramientas"><button type="submit" class="boton-grande">🗑️ Enviar las marcadas a la papelera<span data-cuenta-marcadas></span></button></p>
   </form>
   {{else}}
   <p class="vacio-grande">No hemos encontrado fotos parecidas. 👍<br><span class="sub">Las fotos recién subidas pueden tardar un poco en analizarse.</span></p>

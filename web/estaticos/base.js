@@ -151,3 +151,49 @@
     true
   );
 })();
+
+// ============================ «Puede que repetidas» ============================
+// Botones por grupo: «Marcar todas menos la primera» (deja una y marca el resto) y «Desmarcar el
+// grupo». Solo marcan casillas: nada se borra hasta pulsar «Enviar las marcadas a la papelera».
+// La foto marcada lleva la clase «sel» (borde + tilde ✓): se distingue por forma, no por color.
+(function () {
+  "use strict";
+  var pagina = document.querySelector('main[data-pagina="repetidas"]');
+  if (!pagina) return;
+
+  function casillas(raiz) {
+    return Array.prototype.slice.call(raiz.querySelectorAll('input[type="checkbox"][name="borrar"]'));
+  }
+  function refrescar() {
+    var total = 0;
+    Array.prototype.forEach.call(pagina.querySelectorAll(".grupo-repetidas"), function (grupo) {
+      var lista = casillas(grupo), n = 0;
+      lista.forEach(function (c) {
+        var celda = c.closest(".celda");
+        if (celda) celda.classList.toggle("sel", c.checked);
+        if (c.checked) n++;
+      });
+      total += n;
+      var cuenta = grupo.querySelector("[data-cuenta-grupo]");
+      if (cuenta) {
+        cuenta.textContent = n === 0 ? "" :
+          (n === 1 ? "1 marcada" : n + " marcadas") + (n === lista.length ? " (¡todo el grupo!)" : "");
+      }
+    });
+    Array.prototype.forEach.call(pagina.querySelectorAll("[data-cuenta-marcadas]"), function (e) {
+      e.textContent = total > 0 ? " (" + total + ")" : "";
+    });
+  }
+  pagina.addEventListener("click", function (e) {
+    var boton = e.target.closest ? e.target.closest("[data-menos-primera], [data-desmarcar-grupo]") : null;
+    if (!boton) return;
+    var grupo = boton.closest(".grupo-repetidas");
+    if (!grupo) return;
+    var marcar = boton.hasAttribute("data-menos-primera");
+    casillas(grupo).forEach(function (c, i) { c.checked = marcar && i > 0; });
+    refrescar();
+  });
+  pagina.addEventListener("change", refrescar);
+  window.addEventListener("pageshow", refrescar);   // al volver atrás el navegador repone las casillas
+  refrescar();
+})();

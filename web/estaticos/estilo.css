@@ -678,6 +678,10 @@ main.publico { max-width: 1100px; }
   padding: 6px; cursor: pointer;
 }
 .marca-elegir input { width: 22px; height: 22px; }
+/* Botones por grupo («Marcar todas menos la primera») y foto marcada: se nota por FORMA
+   (borde grueso + tilde ✓ arriba, además de la casilla), no solo por color. */
+.herramientas-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.celda-elegible.sel { border-color: var(--azul); }
 
 /* Seguridad / 2FA. */
 .tarjeta { background: #fff; border: 1px solid #d9e2ec; border-radius: 12px; padding: 1.2rem 1.4rem; margin: 1rem 0; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
