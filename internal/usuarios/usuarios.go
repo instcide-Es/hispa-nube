@@ -234,6 +234,17 @@ func cerrarAccesos(ctx context.Context, bd *sql.DB, id int64, revocarAppPass boo
 	return nil
 }
 
+// EstablecerNombre cambia el «nombre a mostrar» de una cuenta (el que se ve en la barra y en los
+// saludos). No toca el nombre de acceso ni nada de la seguridad. Un nombre vacío no se guarda.
+func EstablecerNombre(ctx context.Context, bd *sql.DB, id int64, nombre string) error {
+	nombre = strings.TrimSpace(nombre)
+	if nombre == "" {
+		return errors.New("el nombre a mostrar no puede estar vacío")
+	}
+	_, err := bd.ExecContext(ctx, `UPDATE usuarios SET nombre = ? WHERE id = ?`, nombre, id)
+	return err
+}
+
 // EstablecerCuota fija la cuota de espacio del usuario en MB (0 = usar el valor por defecto).
 func EstablecerCuota(ctx context.Context, bd *sql.DB, id int64, cuotaMB int) error {
 	if cuotaMB < 0 {

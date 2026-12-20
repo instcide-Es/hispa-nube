@@ -39,7 +39,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.8.2"
+const Version = "0.8.3"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -339,6 +339,7 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /admin/usuarios/{id}/admin", s.conAdmin(s.adminAdminUsuarioHandler))
 	mux.Handle("POST /admin/usuarios/{id}/habilitar", s.conAdmin(s.adminHabilitarUsuarioHandler))
 	mux.Handle("POST /admin/usuarios/{id}/reset", s.conAdmin(s.adminResetUsuarioHandler))
+	mux.Handle("POST /admin/usuarios/{id}/nombre", s.conAdmin(s.adminNombreUsuarioHandler))
 	mux.Handle("POST /admin/usuarios/{id}/cuota", s.conAdmin(s.adminCuotaUsuarioHandler))
 	mux.Handle("POST /admin/usuarios/{id}/eliminar", s.conAdmin(s.adminEliminarUsuarioHandler))
 	mux.Handle("POST /admin/grupos/crear", s.conAdmin(s.adminCrearGrupoHandler))

@@ -71,7 +71,7 @@
             {{if .U.TotpActivo}}<span class="chip chip-ok">2FA</span>{{end}}
             {{if eq .U.ID $.YoID}}<span class="chip">tú</span>{{end}}
           </span>
-          <span class="espacio">Espacio usado: {{.UsoMB}} MB{{if .LimiteMB}} de {{.LimiteMB}} MB{{else}} (sin límite){{end}}</span>
+          <span class="espacio" title="{{.UsoMB}} MB">Espacio usado: {{.UsoGB}}{{if .LimiteGB}} de {{.LimiteGB}}{{else}} (sin límite){{end}}</span>
         </div>
 
         <div class="acciones-cuenta">
@@ -105,6 +105,12 @@
             <button type="submit" class="boton-sec">Quitar segundo factor</button>
           </form>
           {{end}}
+
+          <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/nombre" class="form-inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input type="text" name="nombre" value="{{.U.Nombre}}" placeholder="Nombre a mostrar" autocomplete="off" required title="El nombre que se ve en la barra y en el saludo (p. ej. «Carlos»)">
+            <button type="submit" class="boton-sec">Guardar nombre a mostrar</button>
+          </form>
 
           <form method="post" action="{{$.Prefijo}}/admin/usuarios/{{.U.ID}}/reset" class="form-inline">
             <input type="hidden" name="_csrf" value="{{$.CSRF}}">

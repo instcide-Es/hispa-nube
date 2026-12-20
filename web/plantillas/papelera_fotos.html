@@ -9,7 +9,8 @@
   </div>
 
   {{if .Fotos}}
-  <p class="sub">{{if eq (len .Fotos) 1}}Hay 1 foto en la papelera.{{else}}Hay {{len .Fotos}} fotos en la papelera.{{end}}</p>
+  <p class="sub">{{if eq .Total 1}}Hay 1 foto en la papelera.{{else}}Hay {{.Total}} fotos en la papelera.{{end}}
+    {{if gt .Paginas 1}}Página {{.Pagina}} de {{.Paginas}}.{{end}}</p>
   <div class="herramientas">
     <form method="post" action="{{.Prefijo}}/papelera-fotos/restaurar-todas" data-confirmar="¿Devolver a tus fotos TODO lo que hay en la papelera?">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
@@ -25,6 +26,10 @@
     {{range .Fotos}}
     <div class="tarjeta-papelera">
       <img loading="lazy" src="{{$.Prefijo}}/miniatura/{{.ID}}?t=rejilla" alt="">
+      <div class="pie-papelera">
+        <span class="fecha-pap">{{if .Tomada.IsZero}}Sin fecha{{else}}{{fecha .Tomada}}{{end}}</span>
+        <span class="cuenta-atras">{{if .SinAutoborrado}}No se borra sola{{else if le .DiasRestantes 0}}Se borra hoy{{else if eq .DiasRestantes 1}}Se borrará en 1 día{{else}}Se borrará en {{.DiasRestantes}} días{{end}}</span>
+      </div>
       <div class="acciones-papelera">
         <form method="post" action="{{$.Prefijo}}/foto/{{.ID}}/restaurar">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -38,6 +43,14 @@
     </div>
     {{end}}
   </div>
+
+  {{if gt .Paginas 1}}
+  <nav class="paginacion" aria-label="Páginas de la papelera">
+    {{if .HayAnt}}<a class="boton-sec" href="{{.Prefijo}}/papelera-fotos?p={{.PagAnt}}">‹ Anteriores</a>{{end}}
+    <span class="pag-actual">Página {{.Pagina}} de {{.Paginas}}</span>
+    {{if .HaySig}}<a class="boton-sec" href="{{.Prefijo}}/papelera-fotos?p={{.PagSig}}">Siguientes ›</a>{{end}}
+  </nav>
+  {{end}}
   {{else}}
   <p class="vacio-grande">La papelera de fotos está vacía.</p>
   {{end}}

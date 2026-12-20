@@ -60,9 +60,18 @@ type grupoVista struct {
 // usuarioVista añade a cada usuario su uso de disco y su cuota (para mostrarlos en el panel).
 type usuarioVista struct {
 	U        usuarios.Usuario
-	UsoMB    int64 // espacio usado en MB
-	CuotaMB  int   // cuota propia (0 = usa la del servidor)
-	LimiteMB int64 // límite efectivo en MB (0 = sin límite)
+	UsoMB    int64  // espacio usado en MB
+	UsoGB    string // el mismo uso en GB, ya en texto y en español (p. ej. «3,15 GB»)
+	CuotaMB  int    // cuota propia (0 = usa la del servidor)
+	LimiteMB int64  // límite efectivo en MB (0 = sin límite)
+	LimiteGB string // el límite en GB en texto (vacío = sin límite)
+}
+
+// gbTexto pasa un tamaño en MB a «X,XX GB» en español (coma decimal). Pensado para enseñar el
+// espacio de un vistazo (Carlos lo quería en GB), guardando el detalle en MB para quien lo mire.
+func gbTexto(mb int64) string {
+	gb := float64(mb) / 1024.0
+	return strings.Replace(strconv.FormatFloat(gb, 'f', 2, 64), ".", ",", 1) + " GB"
 }
 
 func (s *Servidor) adminPaginaHandler(w http.ResponseWriter, r *http.Request) {
@@ -89,11 +98,19 @@ func (s *Servidor) adminPaginaHandler(w http.ResponseWriter, r *http.Request) {
 	for _, u := range lista {
 		uu := u
 		uso := s.usoTotalBytes(ctx, u.ID)
+		usoMB := uso / (1024 * 1024)
+		limiteMB := s.cuotaBytes(&uu) / (1024 * 1024)
+		limiteGB := ""
+		if limiteMB > 0 {
+			limiteGB = gbTexto(limiteMB)
+		}
 		usuariosVista = append(usuariosVista, usuarioVista{
 			U:        uu,
-			UsoMB:    uso / (1024 * 1024),
+			UsoMB:    usoMB,
+			UsoGB:    gbTexto(usoMB),
 			CuotaMB:  u.CuotaMB,
-			LimiteMB: s.cuotaBytes(&uu) / (1024 * 1024),
+			LimiteMB: limiteMB,
+			LimiteGB: limiteGB,
 		})
 	}
 	s.render(w, r, "admin.html", map[string]any{
@@ -237,6 +254,23 @@ func (s *Servidor) adminResetUsuarioHandler(w http.ResponseWriter, r *http.Reque
 	s.davCacheLimpiarUsuario(id)
 	s.registro.Info("admin: contraseña restablecida", "por", usuarioActual(r).Usuario, "cuenta", u.Usuario)
 	s.volverAlPanel(w, r, "Contraseña de «"+u.Usuario+"» cambiada.", "")
+}
+
+// adminNombreUsuarioHandler cambia el «nombre a mostrar» de una cuenta (lo que se ve en la barra y
+// en el saludo). Útil, p. ej., para que «carlos» salga como «Carlos». No toca el nombre de acceso.
+func (s *Servidor) adminNombreUsuarioHandler(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	id := idDeRutaAdmin(r)
+	nombre := strings.TrimSpace(r.PostForm.Get("nombre"))
+	if nombre == "" {
+		s.volverAlPanel(w, r, "", "El nombre a mostrar no puede estar vacío.")
+		return
+	}
+	if err := usuarios.EstablecerNombre(r.Context(), s.bd, id, nombre); err != nil {
+		s.volverAlPanel(w, r, "", "No se pudo cambiar el nombre a mostrar.")
+		return
+	}
+	s.volverAlPanel(w, r, "Nombre a mostrar actualizado.", "")
 }
 
 func (s *Servidor) adminCuotaUsuarioHandler(w http.ResponseWriter, r *http.Request) {
