@@ -2,8 +2,9 @@
 {{template "barra" .}}
 <main class="contenido" data-pagina="fotos">
   <div class="titulo-pagina">
-    <h1>Mis fotos</h1>
-    <p class="sub" id="recuento">{{if .NumFotos}}{{.NumFotos}} elementos{{else}}Aún no has subido nada{{end}}</p>
+    {{if .Usuario}}<p class="saludo">Hola, <strong>{{.Usuario}}</strong></p>{{end}}
+    <h1>Tus fotos</h1>
+    <p class="sub" id="recuento">{{if .NumFotos}}{{.NumFotos}} recuerdos guardados{{else}}Aquí irán apareciendo tus fotos{{end}}</p>
   </div>
 
   {{if .SaludoApp}}<p class="aviso-suave" role="status">📱 Has entrado como <strong>{{.SaludoApp}}</strong> desde la app.
@@ -18,8 +19,8 @@
 
   {{if not .NumFotos}}
   <div class="vacio-grande">
-    <p>📷 Todavía no hay fotos.</p>
-    <a href="{{.Prefijo}}/subir" class="boton-grande">Subir mis primeras fotos</a>
+    <p>Aún no tienes ninguna foto aquí. Cuando subas la primera, la verás en este mismo sitio, bien a salvo.</p>
+    <a href="{{.Prefijo}}/subir" class="boton-grande">Subir mi primera foto</a>
   </div>
   {{end}}
 
@@ -28,9 +29,11 @@
   <p id="cargando" class="cargando" hidden>Cargando…</p>
 </main>
 
-<!-- Barra de selección (oculta hasta que se selecciona algo) -->
+<!-- Barra de selección (oculta hasta que se activa el modo seleccionar) -->
 <div id="barra-seleccion" class="barra-seleccion" hidden>
   <span id="texto-seleccion">0 seleccionadas</span>
+  <button type="button" id="btn-sel-todo" class="boton-sec">Seleccionar todo</button>
+  <button type="button" id="btn-sel-nada" class="boton-sec">Quitar selección</button>
   <button type="button" id="btn-anadir-album" class="boton-grande">Añadir a un álbum</button>
   <button type="button" id="btn-cancelar-seleccion" class="boton-sec">Cancelar</button>
 </div>

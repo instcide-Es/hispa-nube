@@ -165,7 +165,7 @@ func importarCarpeta(bd *basedatos.BD, cfg config.Config, nombreAcceso, carpeta 
 		if err == nil {
 			fecha = info.ModTime()
 		}
-		res, err := in.Ingerir(ctx, u.ID, u.Usuario, ruta, d.Name(), fecha)
+		res, err := in.Ingerir(ctx, u.ID, u.Usuario, ruta, d.Name(), fecha, "Importadas")
 		if err != nil {
 			errores++
 			registro.Warn("no se pudo importar", "fichero", ruta, "error", err)

@@ -38,6 +38,7 @@ type Subida struct {
 	Recibido  int64
 	RutaTmp   string
 	TomadaMS  int64
+	Origen    string // carpeta de origen del medio (tal cual la manda la app); se normaliza al ingerir
 }
 
 // Almacen agrupa lo que el paquete necesita del entorno.
@@ -57,7 +58,7 @@ func idOpaco() (string, error) {
 
 // Iniciar abre (o recupera) una subida para (usuario, hash). Si ya existe una a medias para esa
 // misma foto, la devuelve con los bytes ya recibidos para que la app continúe. Crea el temporal.
-func (a Almacen) Iniciar(ctx context.Context, usuarioID int64, hash, nombre string, tamano, tomadaMS int64) (*Subida, error) {
+func (a Almacen) Iniciar(ctx context.Context, usuarioID int64, hash, nombre string, tamano, tomadaMS int64, origen string) (*Subida, error) {
 	// ¿Ya hay una subida a medias para esta foto de este usuario?
 	if s, err := a.PorHash(ctx, usuarioID, hash); err != nil {
 		return nil, err
@@ -84,28 +85,28 @@ func (a Almacen) Iniciar(ctx context.Context, usuarioID int64, hash, nombre stri
 	f.Close()
 
 	_, err = a.BD.ExecContext(ctx,
-		`INSERT INTO subidas (id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms)
-		 VALUES (?,?,?,?,?,0,?,?)`,
-		id, usuarioID, hash, nombre, tamano, rutaTmp, tomadaMS)
+		`INSERT INTO subidas (id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms, origen)
+		 VALUES (?,?,?,?,?,0,?,?,?)`,
+		id, usuarioID, hash, nombre, tamano, rutaTmp, tomadaMS, origen)
 	if err != nil {
 		os.Remove(rutaTmp)
 		return nil, fmt.Errorf("registrar subida: %w", err)
 	}
 	return &Subida{ID: id, UsuarioID: usuarioID, Hash: hash, Nombre: nombre,
-		Tamano: tamano, Recibido: 0, RutaTmp: rutaTmp, TomadaMS: tomadaMS}, nil
+		Tamano: tamano, Recibido: 0, RutaTmp: rutaTmp, TomadaMS: tomadaMS, Origen: origen}, nil
 }
 
 // Obtener devuelve una subida por su id SOLO si pertenece al usuario (aislamiento por usuario).
 func (a Almacen) Obtener(ctx context.Context, id string, usuarioID int64) (*Subida, error) {
 	return escanear(a.BD.QueryRowContext(ctx,
-		`SELECT id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms
+		`SELECT id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms, origen
 		   FROM subidas WHERE id = ? AND usuario_id = ?`, id, usuarioID))
 }
 
 // PorHash devuelve la subida a medias de (usuario, hash) si existe.
 func (a Almacen) PorHash(ctx context.Context, usuarioID int64, hash string) (*Subida, error) {
 	return escanear(a.BD.QueryRowContext(ctx,
-		`SELECT id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms
+		`SELECT id, usuario_id, hash, nombre, tamano, recibido, ruta_tmp, tomada_ms, origen
 		   FROM subidas WHERE usuario_id = ? AND hash = ?`, usuarioID, hash))
 }
 
@@ -221,7 +222,7 @@ func (a Almacen) PodarAntiguas(ctx context.Context, limite time.Time) (int, erro
 
 func escanear(fila *sql.Row) (*Subida, error) {
 	var s Subida
-	err := fila.Scan(&s.ID, &s.UsuarioID, &s.Hash, &s.Nombre, &s.Tamano, &s.Recibido, &s.RutaTmp, &s.TomadaMS)
+	err := fila.Scan(&s.ID, &s.UsuarioID, &s.Hash, &s.Nombre, &s.Tamano, &s.Recibido, &s.RutaTmp, &s.TomadaMS, &s.Origen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

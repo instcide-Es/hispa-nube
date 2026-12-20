@@ -1,0 +1,47 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="fotos" data-origen="{{.Origen}}">
+  <div class="titulo-pagina">
+    <a href="{{.Prefijo}}/origenes" class="volver">‹ Por origen</a>
+    <h1>{{.Origen}}</h1>
+    <p class="sub" id="recuento">Cargando…</p>
+  </div>
+
+  <div class="herramientas">
+    <button type="button" id="btn-seleccionar" class="boton-sec">Seleccionar</button>
+    <a href="{{.Prefijo}}/subir" class="boton-grande">⬆️ Subir fotos</a>
+  </div>
+
+  <div id="linea" class="linea-tiempo"></div>
+  <div id="centinela" class="centinela"></div>
+  <p id="cargando" class="cargando" hidden>Cargando…</p>
+</main>
+
+<!-- Barra de selección (oculta hasta que se activa el modo seleccionar) -->
+<div id="barra-seleccion" class="barra-seleccion" hidden>
+  <span id="texto-seleccion">0 seleccionadas</span>
+  <button type="button" id="btn-sel-todo" class="boton-sec">Seleccionar todo</button>
+  <button type="button" id="btn-sel-nada" class="boton-sec">Quitar selección</button>
+  <button type="button" id="btn-anadir-album" class="boton-grande">Añadir a un álbum</button>
+  <button type="button" id="btn-cancelar-seleccion" class="boton-sec">Cancelar</button>
+</div>
+
+<!-- Visor a pantalla completa -->
+<div id="visor" class="visor" hidden>
+  <button class="visor-cerrar" id="visor-cerrar" aria-label="Cerrar">✕</button>
+  <button class="visor-nav visor-ant" id="visor-ant" aria-label="Anterior">‹</button>
+  <div class="visor-medio" id="visor-medio"></div>
+  <button class="visor-nav visor-sig" id="visor-sig" aria-label="Siguiente">›</button>
+  <div class="visor-pie">
+    <span id="visor-fecha"></span>
+    <span class="visor-acciones">
+      <button type="button" id="visor-favorito" class="boton-sec" title="Favorito">☆ Favorito</button>
+      <button type="button" id="visor-album" class="boton-sec">Añadir a álbum</button>
+      <a id="visor-descargar" class="boton-sec" href="#">⬇️ Descargar</a>
+      <button type="button" id="visor-borrar" class="boton-sec peligro">🗑️ Borrar</button>
+    </span>
+  </div>
+</div>
+
+<script src="{{.Prefijo}}/estaticos/app.js"></script>
+{{template "pie" .}}

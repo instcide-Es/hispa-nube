@@ -300,12 +300,14 @@ func (s *Servidor) apiSubidaIniciarHandler(w http.ResponseWriter, r *http.Reques
 		Nombre   string `json:"nombre"`
 		Tamano   int64  `json:"tamano"`
 		TomadaMS int64  `json:"tomada_ms"`
+		Origen   string `json:"origen"` // carpeta del carrete (Camera, WhatsApp Images, Screenshots…)
 	}
 	if !decodificarJSON(w, r, &ent, 8<<10) {
 		return
 	}
 	ent.Hash = strings.TrimSpace(strings.ToLower(ent.Hash))
 	ent.Nombre = filepath.Base(ent.Nombre)
+	ent.Origen = strings.TrimSpace(ent.Origen)
 	if !esHashHex64(ent.Hash) { // N-21: el hash debe ser sha256 en hex, no solo tener 64 de largo
 		escribirJSON(w, http.StatusBadRequest, map[string]string{"error": "hash no válido"})
 		return
@@ -336,7 +338,7 @@ func (s *Servidor) apiSubidaIniciarHandler(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, ent.TomadaMS)
+	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, ent.TomadaMS, ent.Origen)
 	if err != nil {
 		s.registro.Error("iniciar subida", "error", err)
 		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo iniciar la subida"})
@@ -415,7 +417,7 @@ func (s *Servidor) apiSubidaCompletarHandler(w http.ResponseWriter, r *http.Requ
 	if sub.TomadaMS > 0 {
 		fechaRespaldo = time.UnixMilli(sub.TomadaMS)
 	}
-	res, err := s.ingesta.Ingerir(r.Context(), u.ID, u.Usuario, sub.RutaTmp, sub.Nombre, fechaRespaldo)
+	res, err := s.ingesta.Ingerir(r.Context(), u.ID, u.Usuario, sub.RutaTmp, sub.Nombre, fechaRespaldo, sub.Origen)
 	if err != nil {
 		s.registro.Error("ingesta desde la app", "nombre", sub.Nombre, "error", err)
 		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo guardar"})

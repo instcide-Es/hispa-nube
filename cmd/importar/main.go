@@ -272,7 +272,7 @@ func importarUsuario(ctx context.Context, in fotos.Ingesta, bd *basedatos.BD, d 
 			fechaResp = fi.ModTime()
 		}
 
-		res, err := in.Ingerir(ctx, u.ID, u.Usuario, ruta, nombre, fechaResp)
+		res, err := in.Ingerir(ctx, u.ID, u.Usuario, ruta, nombre, fechaResp, "Importadas")
 		if err != nil {
 			r.errores++
 			registro.Warn("no se pudo importar un fichero", "fichero", ruta, "error", err)

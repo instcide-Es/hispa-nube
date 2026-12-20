@@ -225,7 +225,7 @@
   // ---------------------------------------------------------------------------------------
   // Construcción de una celda de la cuadrícula.
   // ---------------------------------------------------------------------------------------
-  function celda(it, alAbrir, alSeleccionar, estaSeleccionada) {
+  function celda(it, alAbrir, alSeleccionar, estaSeleccionada, alPulsacionLarga) {
     const c = document.createElement("div");
     c.className = "celda";
     c.dataset.id = it.id;
@@ -240,11 +240,24 @@
       m.textContent = "▶" + (it.duracion ? " " + segundos(it.duracion) : "");
       c.appendChild(m);
     }
+    // La selección se marca con borde + una tilde (✓) sobre la foto (ver .celda.sel::after en el
+    // CSS): se distingue por forma y no solo por color, pensando en el daltonismo.
     if (estaSeleccionada && estaSeleccionada()) c.classList.add("sel");
-    c.onclick = () => {
-      if (modoSeleccion()) { alSeleccionar(it, c); }
+    c.addEventListener("click", (ev) => {
+      if (modoSeleccion()) { alSeleccionar(it, c, ev); }
       else { alAbrir(it); }
-    };
+    });
+    // Pulsación larga en el móvil: empieza un rango («toca otra foto para marcar hasta ahí»).
+    if (alPulsacionLarga) {
+      let temp = null, movido = false;
+      c.addEventListener("touchstart", () => {
+        movido = false;
+        temp = setTimeout(() => { if (!movido) { temp = null; alPulsacionLarga(it, c); } }, 550);
+      }, { passive: true });
+      const cancelar = () => { movido = true; if (temp) { clearTimeout(temp); temp = null; } };
+      c.addEventListener("touchmove", cancelar, { passive: true });
+      c.addEventListener("touchend", () => { if (temp) { clearTimeout(temp); temp = null; } });
+    }
     return c;
   }
 
@@ -265,13 +278,46 @@
     const linea = document.getElementById("linea");
     const centinela = document.getElementById("centinela");
     const cargandoEl = document.getElementById("cargando");
+    const recuentoEl = document.getElementById("recuento");
+    // Si la página trae data-origen, la línea de tiempo se filtra a esa colección por procedencia
+    // (es la MISMA vista, reutilizada). Sin data-origen, es toda la galería.
+    const origen = principal.dataset.origen || "";
     const items = [];               // todas las fotos cargadas, en orden
     const grupos = {};              // dia -> elemento .rejilla
+    const cabeceras = {};           // dia -> botón de selección de la cabecera
+    const gruposMarcados = new Set(); // días marcados «entero»: sus fotos nuevas entran ya marcadas
     let cursor = "";
     let hayMas = true;
     let cargando = false;
+    let modoTodo = false;           // «Seleccionar todo» activo: lo que se cargue entra marcado
+    let anclaIdx = null;            // última foto marcada de una en una (para rango con Mayús/pulsación)
+    let rangoPendiente = false;     // tras una pulsación larga: la próxima foto cierra el rango
 
     const visor = crearVisor(() => items);
+
+    function apiFotosUrl() {
+      let u = "/api/fotos?cursor=" + encodeURIComponent(cursor) + "&limite=120";
+      if (origen) u += "&origen=" + encodeURIComponent(origen);
+      return U(u);
+    }
+
+    function cabeceraGrupo(dia) {
+      const h = document.createElement("h2");
+      h.className = "dia-cabecera";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sel-grupo";
+      btn.dataset.estado = "nada";
+      btn.setAttribute("aria-pressed", "false");
+      btn.setAttribute("aria-label", "Seleccionar todas las fotos de " + fechaDiaBonita(dia));
+      const marca = document.createElement("span"); marca.className = "marca-grupo"; marca.setAttribute("aria-hidden", "true");
+      const txt = document.createElement("span"); txt.className = "fecha-grupo"; txt.textContent = fechaDiaBonita(dia);
+      btn.appendChild(marca); btn.appendChild(txt);
+      btn.addEventListener("click", () => alternarGrupo(dia));
+      h.appendChild(btn);
+      cabeceras[dia] = btn;
+      return h;
+    }
 
     function anadirItems(nuevos) {
       nuevos.forEach((it) => {
@@ -280,20 +326,28 @@
         if (!rej) {
           const grupo = document.createElement("section");
           grupo.className = "dia-grupo";
-          const h = document.createElement("h2");
-          h.className = "dia-cabecera";
-          h.textContent = fechaDiaBonita(it.dia);
           rej = document.createElement("div");
           rej.className = "rejilla";
-          grupo.appendChild(h); grupo.appendChild(rej);
+          grupo.appendChild(cabeceraGrupo(it.dia)); grupo.appendChild(rej);
           linea.appendChild(grupo);
           grupos[it.dia] = rej;
         }
+        // Si estamos en «todo» o el día está marcado entero, la foto entra ya seleccionada.
+        if (modoTodo || gruposMarcados.has(it.dia)) seleccion.add(it.id);
         rej.appendChild(celda(it,
           (x) => visor.abrir(items.indexOf(x)),
-          (x, c) => alternarSeleccion(x, c),
-          () => seleccion.has(it.id)));
+          (x, c, ev) => alSeleccionar(x, c, ev),
+          () => seleccion.has(it.id),
+          (x) => empezarRango(x)));
       });
+      pintarCabeceras();
+      actualizarRecuento();
+    }
+
+    function actualizarRecuento() {
+      if (!recuentoEl || !origen) return; // en /fotos lo pinta el servidor; aquí (colección) lo llevamos
+      const n = items.length;
+      recuentoEl.textContent = n + (n === 1 ? " foto" : " fotos") + (hayMas ? " o más" : "");
     }
 
     async function cargar() {
@@ -301,11 +355,12 @@
       cargando = true;
       cargandoEl.hidden = false;
       try {
-        const r = await api(U("/api/fotos?cursor=" + encodeURIComponent(cursor) + "&limite=120"));
+        const r = await api(apiFotosUrl());
         const d = await r.json();
         anadirItems(d.fotos || []);
         cursor = d.cursor || "";
         hayMas = !!d.hay_mas;
+        actualizarRecuento();
       } catch (e) {
         console.error(e);
       } finally {
@@ -321,42 +376,130 @@
     }
     cargar();
 
-    // --- Selección y añadir a álbum ---
+    // --- Selección (una a una, por grupos, por rango y todo) ---
     const barraSel = document.getElementById("barra-seleccion");
     const textoSel = document.getElementById("texto-seleccion");
     const btnSel = document.getElementById("btn-seleccionar");
 
-    function refrescarBarra() {
-      textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas");
-      barraSel.hidden = seleccion.size === 0 && !_modoSel ? true : false;
+    function marcarCelda(id, on) {
+      const c = linea.querySelector('.celda[data-id="' + id + '"]');
+      if (c) c.classList.toggle("sel", on);
     }
-    window._alternar = null;
-    function alternarSeleccion(it, c) {
+
+    function refrescar() {
+      textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas");
+      barraSel.hidden = !_modoSel;
+      pintarCabeceras();
+    }
+
+    function pintarCabeceras() {
+      for (const dia in grupos) {
+        const btn = cabeceras[dia]; if (!btn) continue;
+        const celdas = grupos[dia].querySelectorAll(".celda");
+        let sel = 0;
+        celdas.forEach((c) => { if (seleccion.has(Number(c.dataset.id))) sel++; });
+        const estado = celdas.length && sel === celdas.length ? "todo" : (sel > 0 ? "parte" : "nada");
+        btn.dataset.estado = estado;
+        btn.setAttribute("aria-pressed", estado === "todo" ? "true" : "false");
+        btn.firstChild.textContent = estado === "todo" ? "✓" : (estado === "parte" ? "–" : "");
+      }
+    }
+
+    function activarSeleccion() {
+      if (_modoSel) return;
+      _modoSel = true;
+      if (btnSel) btnSel.textContent = "Terminar";
+      barraSel.hidden = false;
+    }
+
+    function alSeleccionar(it, c, ev) {
+      const idx = items.indexOf(it);
+      // Rango: con Mayús+clic (PC) o tras una pulsación larga (móvil), desde el ancla hasta aquí.
+      if (((ev && ev.shiftKey) || rangoPendiente) && anclaIdx !== null) {
+        if (ev && ev.shiftKey && ev.preventDefault) ev.preventDefault();
+        seleccionarRango(anclaIdx, idx);
+        rangoPendiente = false;
+        anclaIdx = idx;
+        refrescar();
+        return;
+      }
       if (seleccion.has(it.id)) { seleccion.delete(it.id); c.classList.remove("sel"); }
       else { seleccion.add(it.id); c.classList.add("sel"); }
-      refrescarBarra();
+      anclaIdx = idx;
+      refrescar();
+    }
+
+    function empezarRango(it) {
+      activarSeleccion();
+      anclaIdx = items.indexOf(it);
+      rangoPendiente = true;
+      if (!seleccion.has(it.id)) { seleccion.add(it.id); marcarCelda(it.id, true); }
+      refrescar();
+      avisar("Toca otra foto para marcar hasta ahí");
+    }
+
+    function seleccionarRango(a, b) {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      for (let i = lo; i <= hi; i++) {
+        const it = items[i]; if (!it) continue;
+        seleccion.add(it.id); marcarCelda(it.id, true);
+      }
+    }
+
+    function alternarGrupo(dia) {
+      activarSeleccion();
+      const celdas = [...grupos[dia].querySelectorAll(".celda")];
+      const todos = celdas.length > 0 && celdas.every((c) => seleccion.has(Number(c.dataset.id)));
+      if (todos) {
+        gruposMarcados.delete(dia);
+        celdas.forEach((c) => { seleccion.delete(Number(c.dataset.id)); c.classList.remove("sel"); });
+      } else {
+        gruposMarcados.add(dia);
+        celdas.forEach((c) => { seleccion.add(Number(c.dataset.id)); c.classList.add("sel"); });
+      }
+      refrescar();
+    }
+
+    async function seleccionarTodo() {
+      activarSeleccion();
+      try {
+        let u = "/api/fotos/ids"; if (origen) u += "?origen=" + encodeURIComponent(origen);
+        const d = await (await api(U(u))).json();
+        (d.ids || []).forEach((id) => seleccion.add(Number(id)));
+      } catch (e) { console.error(e); }
+      modoTodo = true;
+      for (const dia in grupos) gruposMarcados.add(dia);
+      linea.querySelectorAll(".celda").forEach((c) => { if (seleccion.has(Number(c.dataset.id))) c.classList.add("sel"); });
+      refrescar();
+    }
+
+    function quitarTodo() {
+      modoTodo = false;
+      gruposMarcados.clear();
+      anclaIdx = null; rangoPendiente = false;
+      seleccion.clear();
+      linea.querySelectorAll(".celda.sel").forEach((c) => c.classList.remove("sel"));
+      refrescar();
     }
 
     if (btnSel) btnSel.onclick = () => {
       _modoSel = !_modoSel;
       btnSel.textContent = _modoSel ? "Terminar" : "Seleccionar";
       barraSel.hidden = !_modoSel;
-      if (!_modoSel) limpiarSeleccion();
-      refrescarBarra();
+      if (!_modoSel) quitarTodo();
+      refrescar();
     };
     const btnCancelar = document.getElementById("btn-cancelar-seleccion");
-    if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; btnSel.textContent = "Seleccionar"; limpiarSeleccion(); barraSel.hidden = true; };
+    if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; if (btnSel) btnSel.textContent = "Seleccionar"; quitarTodo(); barraSel.hidden = true; };
+    const btnTodo = document.getElementById("btn-sel-todo");
+    if (btnTodo) btnTodo.onclick = () => seleccionarTodo();
+    const btnNada = document.getElementById("btn-sel-nada");
+    if (btnNada) btnNada.onclick = () => quitarTodo();
     const btnAnadir = document.getElementById("btn-anadir-album");
     if (btnAnadir) btnAnadir.onclick = () => {
       if (!seleccion.size) { alert("Primero toca las fotos que quieras."); return; }
       elegirAlbum([...seleccion]);
     };
-
-    function limpiarSeleccion() {
-      seleccion.clear();
-      linea.querySelectorAll(".celda.sel").forEach((c) => c.classList.remove("sel"));
-      refrescarBarra();
-    }
   }
 
   // =======================================================================================
@@ -457,6 +600,36 @@
   }
 
   // =======================================================================================
+  // PÁGINA: por origen (colecciones vivas por procedencia)
+  // =======================================================================================
+  async function iniciarOrigenes() {
+    const rej = document.getElementById("rejilla-origenes");
+    const sin = document.getElementById("sin-origenes");
+    let lista = [];
+    try { lista = (await (await api(U("/api/origenes"))).json()).colecciones || []; } catch (e) { console.error(e); }
+    sin.hidden = lista.length > 0;
+    lista.forEach((col) => {
+      const carta = document.createElement("a");
+      carta.className = "carta-album";
+      carta.href = U("/origen?o=" + encodeURIComponent(col.origen));
+      const portada = document.createElement("div");
+      portada.className = "portada";
+      if (col.portada_id) {
+        const img = document.createElement("img");
+        img.loading = "lazy"; img.alt = ""; img.src = U("/miniatura/" + col.portada_id + "?t=rejilla");
+        portada.appendChild(img);
+      }
+      const pie = document.createElement("div");
+      pie.className = "pie-album";
+      pie.innerHTML = "<b></b><span></span>";
+      pie.querySelector("b").textContent = col.origen;
+      pie.querySelector("span").textContent = col.num_fotos + (col.num_fotos === 1 ? " foto" : " fotos");
+      carta.appendChild(portada); carta.appendChild(pie);
+      rej.appendChild(carta);
+    });
+  }
+
+  // =======================================================================================
   // PÁGINA: subir
   // =======================================================================================
   function iniciarSubir() {
@@ -542,5 +715,6 @@
   if (pagina === "fotos") iniciarTimeline();
   else if (pagina === "album") iniciarAlbum();
   else if (pagina === "albumes") iniciarAlbumes();
+  else if (pagina === "origenes") iniciarOrigenes();
   else if (pagina === "subir") iniciarSubir();
 })();

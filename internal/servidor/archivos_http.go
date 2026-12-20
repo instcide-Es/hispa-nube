@@ -489,7 +489,8 @@ func (s *Servidor) apiArchSubidaIniciarHandler(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, 0)
+	// Las subidas de archivos (no fotos) no tienen procedencia de carrete: origen vacío.
+	sub, err := s.almacenSubidas().Iniciar(r.Context(), u.ID, ent.Hash, ent.Nombre, ent.Tamano, 0, "")
 	if err != nil {
 		s.registro.Error("iniciar subida de archivo", "error", err)
 		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo iniciar la subida"})

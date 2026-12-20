@@ -1,0 +1,14 @@
+{{template "cabeza" .}}
+{{template "barra" .}}
+<main class="contenido" data-pagina="origenes">
+  <div class="titulo-pagina">
+    <h1>Por origen</h1>
+    <p class="sub">Tus fotos, organizadas solas según de dónde llegaron: la cámara, WhatsApp, las capturas… Cada colección se actualiza por su cuenta cuando entran fotos nuevas.</p>
+  </div>
+
+  <div id="rejilla-origenes" class="rejilla-albumes"></div>
+  <p id="sin-origenes" class="vacio-grande" hidden>Todavía no hay fotos que organizar. En cuanto subas o copies alguna, aparecerá aquí su colección.</p>
+</main>
+
+<script src="{{.Prefijo}}/estaticos/app.js"></script>
+{{template "pie" .}}

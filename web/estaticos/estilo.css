@@ -225,6 +225,28 @@ a { color: var(--azul-oscuro); }
   color: var(--texto);
   z-index: 5;
 }
+/* Saludo cálido en la cabecera de «Tus fotos». */
+.saludo { margin: 6px 0 0; color: var(--suave); font-size: 1.15rem; }
+.saludo strong { color: var(--texto); }
+
+/* Botón de selección en la cabecera de cada grupo: marca o desmarca TODO el grupo de un toque.
+   Se distingue por forma (casilla + tilde ✓ o raya – para «parte»), no solo por color. */
+.dia-cabecera .sel-grupo {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: none; border: none; margin: 0; padding: 2px;
+  font: inherit; color: inherit; font-weight: 700; cursor: pointer;
+}
+.dia-cabecera .sel-grupo .marca-grupo {
+  width: 26px; height: 26px; flex: 0 0 auto;
+  border: 2px solid var(--suave); border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 1rem; line-height: 1; font-weight: 800; color: #fff; background: transparent;
+}
+.dia-cabecera .sel-grupo[data-estado="todo"] .marca-grupo,
+.dia-cabecera .sel-grupo[data-estado="parte"] .marca-grupo { background: var(--azul); border-color: var(--azul); }
+.dia-cabecera .sel-grupo:hover .marca-grupo { border-color: var(--azul); }
+.dia-cabecera .sel-grupo:focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; border-radius: 8px; }
+
 .rejilla, .rejilla-fotos {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

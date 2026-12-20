@@ -37,7 +37,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.9"
+const Version = "0.8.0"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -239,6 +239,10 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("GET /conectar-movil/qr", s.conIdentidad(s.conectarMovilQrHandler))
 	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
 	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
+	mux.Handle("GET /api/fotos/ids", s.conAuth(s.apiFotosIDsHandler)) // ids para «Seleccionar todo»
+	mux.Handle("GET /origenes", s.conAuth(s.origenesPaginaHandler))   // colecciones por procedencia
+	mux.Handle("GET /api/origenes", s.conAuth(s.apiOrigenesHandler))
+	mux.Handle("GET /origen", s.conAuth(s.origenPaginaHandler)) // una colección (?o=nombre)
 	mux.Handle("GET /subir", s.conAuth(s.subirPaginaHandler))
 	mux.Handle("POST /api/subir", s.conAuth(s.apiSubirHandler))
 	mux.Handle("GET /miniatura/{id}", s.conAuth(s.miniaturaHandler))

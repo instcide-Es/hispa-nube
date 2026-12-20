@@ -64,7 +64,13 @@ type Ingesta struct {
 //
 // fechaRespaldo se usa como fecha de toma si el medio no trae fecha en sus metadatos
 // (p. ej. la fecha de modificación del fichero en el móvil, o la del fichero al importar).
-func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, rutaTemporal, nombreOriginal string, fechaRespaldo time.Time) (Resultado, error) {
+//
+// origen es la procedencia del medio (la carpeta de donde salió en el móvil, o «Importadas» para
+// lo importado de Nextcloud, o «Subida web» para lo que se sube a mano por la web). Se normaliza
+// aquí a un nombre bonito y estable en español con medios.NormalizarOrigen, de modo que todos los
+// caminos de entrada guarden el origen de la misma forma.
+func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, rutaTemporal, nombreOriginal string, fechaRespaldo time.Time, origen string) (Resultado, error) {
+	origen = medios.NormalizarOrigen(origen)
 	tipo, mime, ok := medios.Reconocer(nombreOriginal)
 	if !ok {
 		return Resultado{}, fmt.Errorf("tipo de fichero no admitido: %q", nombreOriginal)
@@ -120,11 +126,11 @@ func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, r
 
 	res, err := in.BD.ExecContext(ctx,
 		`INSERT INTO fotos (usuario_id, hash, nombre_original, ruta, tipo, mime, tamano,
-		                    ancho, alto, orientacion, tomada, tomada_origen, duracion_s, mini_estado)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'pendiente')`,
+		                    ancho, alto, orientacion, tomada, tomada_origen, duracion_s, origen, mini_estado)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pendiente')`,
 		usuarioID, hash, nombreOriginal, destino, tipo, mime, tamano,
 		meta.Ancho, meta.Alto, meta.Orientacion,
-		tomada.Format(time.RFC3339), tomadaOrigen, meta.DuracionS)
+		tomada.Format(time.RFC3339), tomadaOrigen, meta.DuracionS, origen)
 	if err != nil {
 		// Carrera con otra subida idéntica: lo tratamos como duplicado.
 		if esViolacionUnica(err) {
@@ -150,9 +156,10 @@ type ParaLinea struct {
 	ID         int64     `json:"id"`
 	Tipo       string    `json:"tipo"`
 	Tomada     time.Time `json:"tomada"`
-	Dia        string    `json:"dia"`  // AAAA-MM-DD (para agrupar)
-	MiniEstado string    `json:"mini"` // pendiente|hecha|error
+	Dia        string    `json:"dia"`    // AAAA-MM-DD (para agrupar)
+	MiniEstado string    `json:"mini"`   // pendiente|hecha|error
 	DuracionS  int       `json:"duracion"`
+	Origen     string    `json:"origen"` // procedencia (Cámara, WhatsApp, Importadas…)
 }
 
 // Pagina es una página de la línea de tiempo con el cursor para pedir la siguiente.
@@ -164,13 +171,20 @@ type Pagina struct {
 
 // Linea devuelve una página de la línea de tiempo del usuario (de lo más nuevo a lo más viejo),
 // con paginación por cursor (keyset) para ir fluido con miles de fotos.
-func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limite int) (Pagina, error) {
+//
+// origen, si no está vacío, filtra la línea a una sola colección por procedencia (p. ej. solo las
+// de «WhatsApp»). Así la vista «Por origen» reutiliza exactamente la misma línea de tiempo.
+func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limite int, origen string) (Pagina, error) {
 	if limite <= 0 || limite > 500 {
 		limite = 120
 	}
-	consulta := `SELECT id, tipo, tomada, mini_estado, duracion_s
+	consulta := `SELECT id, tipo, tomada, mini_estado, duracion_s, origen
 	               FROM fotos WHERE usuario_id = ? AND borrado = 0`
 	args := []any{usuarioID}
+	if origen != "" {
+		consulta += ` AND origen = ?`
+		args = append(args, origen)
+	}
 	if cTomada, cID, ok := decodificarCursor(cursor); ok {
 		consulta += ` AND (tomada < ? OR (tomada = ? AND id < ?))`
 		args = append(args, cTomada, cTomada, cID)
@@ -188,7 +202,7 @@ func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limi
 	for filas.Next() {
 		var f ParaLinea
 		var tomada string
-		if err := filas.Scan(&f.ID, &f.Tipo, &tomada, &f.MiniEstado, &f.DuracionS); err != nil {
+		if err := filas.Scan(&f.ID, &f.Tipo, &tomada, &f.MiniEstado, &f.DuracionS, &f.Origen); err != nil {
 			return Pagina{}, err
 		}
 		if t, err := time.Parse(time.RFC3339, tomada); err == nil {
@@ -242,6 +256,83 @@ func Contar(ctx context.Context, bd *sql.DB, usuarioID int64) (int, error) {
 	var n int
 	err := bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM fotos WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&n)
 	return n, err
+}
+
+// --- Organización por procedencia (colecciones vivas por origen) -----------------------------
+
+// Coleccion es una colección por origen: cuántas fotos tiene y cuál es su portada (la más nueva).
+// No es una tabla: se calcula en vivo con un GROUP BY, así se rellena y se actualiza sola según
+// entran fotos nuevas, sin nada que mantener a mano.
+type Coleccion struct {
+	Origen    string `json:"origen"`
+	NumFotos  int    `json:"num_fotos"`
+	PortadaID int64  `json:"portada_id"`
+}
+
+// Origenes devuelve las colecciones por procedencia del usuario, de la que más fotos tiene a la
+// que menos. La portada de cada una es su foto más reciente. Es una consulta en vivo: el resultado
+// refleja siempre el estado actual de la biblioteca.
+func Origenes(ctx context.Context, bd *sql.DB, usuarioID int64) ([]Coleccion, error) {
+	filas, err := bd.QueryContext(ctx, `
+		SELECT origen,
+		       COUNT(*) AS n,
+		       (SELECT f2.id FROM fotos f2
+		          WHERE f2.usuario_id = f.usuario_id AND f2.origen = f.origen AND f2.borrado = 0
+		          ORDER BY f2.tomada DESC, f2.id DESC LIMIT 1) AS portada
+		  FROM fotos f
+		 WHERE f.usuario_id = ? AND f.borrado = 0
+		 GROUP BY f.origen
+		 ORDER BY n DESC, f.origen ASC`, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer filas.Close()
+	var out []Coleccion
+	for filas.Next() {
+		var c Coleccion
+		var portada sql.NullInt64
+		if err := filas.Scan(&c.Origen, &c.NumFotos, &portada); err != nil {
+			return nil, err
+		}
+		c.PortadaID = portada.Int64
+		if c.Origen == "" {
+			c.Origen = "Importadas" // defensa: nunca enseñar una colección sin nombre
+		}
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// IDsActivos devuelve los id de TODOS los medios activos del usuario (opcionalmente de un solo
+// origen), de lo más nuevo a lo más viejo. Lo usa «Seleccionar todo» de la web para poder marcar
+// una colección entera o toda la galería de una vez, sin tener que ir foto a foto ni esperar a que
+// el scroll cargue las miles que haya. Devuelve solo números (ligero), con un tope de seguridad.
+func IDsActivos(ctx context.Context, bd *sql.DB, usuarioID int64, origen string, tope int) ([]int64, error) {
+	if tope <= 0 || tope > 100000 {
+		tope = 100000
+	}
+	consulta := `SELECT id FROM fotos WHERE usuario_id = ? AND borrado = 0`
+	args := []any{usuarioID}
+	if origen != "" {
+		consulta += ` AND origen = ?`
+		args = append(args, origen)
+	}
+	consulta += ` ORDER BY tomada DESC, id DESC LIMIT ?`
+	args = append(args, tope)
+	filas, err := bd.QueryContext(ctx, consulta, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer filas.Close()
+	ids := []int64{}
+	for filas.Next() {
+		var id int64
+		if err := filas.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, filas.Err()
 }
 
 // --- Ayudantes internos ----------------------------------------------------------------------

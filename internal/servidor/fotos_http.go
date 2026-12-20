@@ -45,7 +45,8 @@ func (s *Servidor) apiFotosHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	cursor := r.URL.Query().Get("cursor")
 	limite, _ := strconv.Atoi(r.URL.Query().Get("limite"))
-	pagina, err := fotos.Linea(r.Context(), s.bd, u.ID, cursor, limite)
+	origen := strings.TrimSpace(r.URL.Query().Get("origen")) // vacío = toda la galería
+	pagina, err := fotos.Linea(r.Context(), s.bd, u.ID, cursor, limite, origen)
 	if err != nil {
 		s.registro.Error("al leer la línea de tiempo", "error", err)
 		escribirJSON(w, http.StatusInternalServerError, map[string]string{"error": "no se pudo leer"})
@@ -156,7 +157,9 @@ func (s *Servidor) ingerirParte(r *http.Request, parte io.Reader, nombre string,
 		return res
 	}
 
-	r2, err := s.ingesta.Ingerir(r.Context(), u.ID, u.Usuario, rutaTmp, nombre, fechaRespaldo)
+	// Lo que se sube a mano por la web forma su propia colección «Subida web» (no vino de la app
+	// con una carpeta de origen ni es un original importado de Nextcloud).
+	r2, err := s.ingesta.Ingerir(r.Context(), u.ID, u.Usuario, rutaTmp, nombre, fechaRespaldo, "Subida web")
 	if err != nil {
 		res.Estado, res.Error = "error", "no se pudo guardar"
 		s.registro.Error("ingesta", "nombre", nombre, "error", err)
