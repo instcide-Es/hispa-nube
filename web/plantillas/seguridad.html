@@ -134,11 +134,11 @@
       <thead><tr><th>Abierta</th><th>Última vez</th><th></th></tr></thead>
       <tbody>
         {{range .Sesiones}}
-        <tr{{if eq .ID $.SesionActual}} class="destacado"{{end}}>
+        <tr{{if eq .Publico $.SesionActual}} class="destacado"{{end}}>
           <td>{{.Creada}}</td>
-          <td>{{.Vista}}{{if eq .ID $.SesionActual}} · <b>este dispositivo</b>{{end}}</td>
+          <td>{{.Vista}}{{if eq .Publico $.SesionActual}} · <b>este dispositivo</b>{{end}}</td>
           <td>
-            <form method="post" action="{{$.Prefijo}}/seguridad/sesiones/{{.ID}}/cerrar">
+            <form method="post" action="{{$.Prefijo}}/seguridad/sesiones/{{.Publico}}/cerrar">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
               <button type="submit" class="boton-sec peligro">Cerrar</button>
             </form>

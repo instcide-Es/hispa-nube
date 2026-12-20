@@ -6,6 +6,7 @@
 package servidor
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -33,6 +34,10 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 	ip := ipCliente(r)
 
 	claveCuenta := claveCuentaIP(usuario, ip)
+
+	// Tope global por cuenta (menor a): si la cuenta está «caliente» (muchos fallos recientes de
+	// cualquier IP), retrasa un poco este intento. No bloquea.
+	s.retrasaSiCuentaCaliente(r.Context(), usuario)
 
 	errorVista := func() {
 		s.render(w, r, "acceder.html", map[string]any{
@@ -76,14 +81,16 @@ func (s *Servidor) accederHacerHandler(w http.ResponseWriter, r *http.Request) {
 	if u == nil || !valido {
 		s.frenoIP.Fallo(ip)
 		s.frenoCuenta.Fallo(claveCuenta)
+		s.frenoCuentaGlobal.Fallo(claveGlobal(usuario)) // tope global por cuenta (menor a)
 		s.registro.Info("acceso fallido", "ip", ip, "usuario", usuarioParaRegistro(usuario, u != nil))
 		errorVista()
 		return
 	}
 
-	// Correcto: la cuenta+IP se limpia; la IP solo se rebaja (no se borra del todo, N-6).
+	// Correcto: la cuenta+IP se limpia; la IP y el contador global solo se rebajan (N-6, menor a).
 	s.frenoIP.Acierto(ip)
 	s.frenoCuenta.Exito(claveCuenta)
+	s.frenoCuentaGlobal.Acierto(claveGlobal(usuario))
 
 	// Cuenta deshabilitada por el administrador: no puede entrar (aunque la contraseña sea buena).
 	if !u.Habilitado {
@@ -131,6 +138,25 @@ func (s *Servidor) salirHandler(w http.ResponseWriter, r *http.Request) {
 	borrar := s.cookie(r, cookieSesion, "", -1)
 	http.SetCookie(w, borrar)
 	http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
+}
+
+// Tope global por cuenta (menor a): a partir de este número de fallos en una hora sumando TODAS
+// las IP, cada intento de esa cuenta se retrasa (no se bloquea), para encarecer una ráfaga
+// distribuida sin dejar nunca al dueño sin poder entrar.
+const topeGlobalCuenta = 100
+const retrasoGlobalCuenta = 2 * time.Second
+
+func claveGlobal(usuario string) string { return "glob:" + strings.ToLower(strings.TrimSpace(usuario)) }
+
+// retrasaSiCuentaCaliente duerme un poco (respetando el contexto) si la cuenta acumula demasiados
+// fallos recientes de cualquier IP. Solo retrasa; nunca impide entrar.
+func (s *Servidor) retrasaSiCuentaCaliente(ctx context.Context, usuario string) {
+	if s.frenoCuentaGlobal.Fallos(claveGlobal(usuario)) >= topeGlobalCuenta {
+		select {
+		case <-time.After(retrasoGlobalCuenta):
+		case <-ctx.Done():
+		}
+	}
 }
 
 // claveCuentaIP arma la clave del freno POR CUENTA Y POR IP (N-5). Antes el freno era solo por

@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.4"
+const Version = "0.7.5"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -61,6 +61,7 @@ type Servidor struct {
 	ingesta              fotos.Ingesta
 	frenoIP              *ratelimit.Freno
 	frenoCuenta          *ratelimit.Freno
+	frenoCuentaGlobal    *ratelimit.Freno // tope ALTO por cuenta (todas las IP) que solo RETRASA
 	frenoAdmin           *ratelimit.Freno
 	frenoClavePublica    *ratelimit.Freno // intentos de contraseña de enlaces públicos
 	frenoPublico         *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
@@ -116,6 +117,10 @@ func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
 		// Freno de fuerza bruta: 8 fallos en 15 min ⇒ 15 min de bloqueo. Fail-open.
 		frenoIP:     ratelimit.Nuevo(12, 15*time.Minute, 15*time.Minute),
 		frenoCuenta: ratelimit.Nuevo(8, 15*time.Minute, 15*time.Minute),
+		// Tope ALTO por cuenta sumando TODAS las IP: no bloquea (nunca se mira Permitido), solo
+		// cuenta; al pasarse, el login de esa cuenta se RETRASA un poco, para que una ráfaga
+		// distribuida (muchas IP contra una cuenta) no salga gratis (menor a).
+		frenoCuentaGlobal: ratelimit.Nuevo(topeGlobalCuenta, time.Hour, time.Hour),
 		// Freno suave de las acciones del panel (ya autenticadas como admin): evita abusos.
 		frenoAdmin: ratelimit.Nuevo(60, 5*time.Minute, 5*time.Minute),
 		// Contraseña de los enlaces públicos: frena el probar contraseñas por IP.

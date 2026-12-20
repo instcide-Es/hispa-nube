@@ -108,6 +108,21 @@ func (f *Freno) Acierto(clave string) {
 	}
 }
 
+// Fallos devuelve cuántos fallos lleva la clave DENTRO de la ventana (0 si no hay o ya caducó).
+// Sirve para un tope «blando» que solo retrasa (no bloquea) sin usar el estado de bloqueo.
+func (f *Freno) Fallos(clave string) int {
+	if clave == "" {
+		return 0
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e := f.entradas[clave]
+	if e == nil || f.ahora().Sub(e.primero) > f.ventana {
+		return 0
+	}
+	return e.fallos
+}
+
 // Limpiar quita entradas viejas (llamar de vez en cuando para no acumular memoria).
 func (f *Freno) Limpiar() {
 	f.mu.Lock()

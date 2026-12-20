@@ -146,17 +146,19 @@ func (s *Servidor) datosSeguridad(r *http.Request, u *usuarios.Usuario, codigosN
 	d["LargoMin"] = contrasenas.LargoMinimo
 
 	// Mis dispositivos y sesiones (N-12): sesiones web y fichas de la app, para ver y revocar.
+	// Cada sesión se identifica por su id PÚBLICO (prefijo del hash), nunca por el valor de la
+	// cookie (R-1): así el HTML y los formularios no exponen ninguna cookie de sesión.
 	sess, _ := sesiones.ListarDeUsuario(r.Context(), s.bd, u.ID)
 	d["Sesiones"] = sess
-	d["SesionActual"] = s.idSesionActual(r)
+	d["SesionActual"] = sesiones.PublicoDeCookie(s.cookieSesionActual(r))
 	disp, _ := tokensapp.ListarDeUsuario(r.Context(), s.bd, u.ID)
 	d["Dispositivos"] = disp
 	return d
 }
 
-// idSesionActual devuelve el identificador de la sesión de ESTE navegador (de la cookie), para
-// marcarla como «este dispositivo» y no cerrarla al «cerrar las demás».
-func (s *Servidor) idSesionActual(r *http.Request) string {
+// cookieSesionActual devuelve el VALOR de la cookie de sesión de este navegador (uso interno;
+// nunca se manda al HTML ni al registro). De aquí sale el id público con sesiones.PublicoDeCookie.
+func (s *Servidor) cookieSesionActual(r *http.Request) string {
 	if c, err := r.Cookie(cookieSesion); err == nil {
 		return c.Value
 	}
@@ -176,11 +178,22 @@ func (s *Servidor) miContrasenaHandler(w http.ResponseWriter, r *http.Request) {
 	nueva := r.PostForm.Get("nueva")
 	repetir := r.PostForm.Get("repetir")
 
+	// Freno de los intentos de «contraseña actual» (menor b): un atacante con la sesión abierta no
+	// puede probar la contraseña actual sin fin. Por usuario + IP (como el login).
+	frenoContra := "micontra:" + itoa(int(u.ID)) + "|" + ipCliente(r)
+	if ok, falta := s.frenoCuenta.Permitido(frenoContra); !ok {
+		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "",
+			"Demasiados intentos. Prueba otra vez dentro de "+redondearMin(falta)+"."))
+		return
+	}
+
 	vale, _ := usuarios.VerificarContrasena(u.Hash, actual)
 	if !vale {
+		s.frenoCuenta.Fallo(frenoContra)
 		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "La contraseña actual no es correcta."))
 		return
 	}
+	s.frenoCuenta.Exito(frenoContra)
 	if nueva != repetir {
 		s.render(w, r, "seguridad.html", s.datosSeguridad(r, u, nil, "", "Las dos contraseñas nuevas no coinciden."))
 		return
@@ -203,7 +216,7 @@ func (s *Servidor) miContrasenaHandler(w http.ResponseWriter, r *http.Request) {
 
 func (s *Servidor) cerrarOtrasSesionesHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
-	_ = sesiones.BorrarDeUsuarioExcepto(r.Context(), s.bd, u.ID, s.idSesionActual(r))
+	_ = sesiones.BorrarDeUsuarioExceptoActual(r.Context(), s.bd, u.ID, s.cookieSesionActual(r))
 	http.Redirect(w, r, s.prefijo(r)+"/seguridad?msg="+urlMsg("Cerradas las demás sesiones."), http.StatusSeeOther)
 }
 
@@ -219,9 +232,10 @@ func (s *Servidor) cerrarTodasSesionesHandler(w http.ResponseWriter, r *http.Req
 
 func (s *Servidor) cerrarUnaSesionHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
-	id := r.PathValue("id")
-	_ = sesiones.BorrarUnaDeUsuario(r.Context(), s.bd, u.ID, id)
-	if id == s.idSesionActual(r) {
+	publico := r.PathValue("id") // es el id PÚBLICO (prefijo del hash), nunca el valor de la cookie
+	_ = sesiones.BorrarUnaPublica(r.Context(), s.bd, u.ID, publico)
+	// Si se cierra la propia, borrar la cookie y mandar a la pantalla de acceso.
+	if publico == sesiones.PublicoDeCookie(s.cookieSesionActual(r)) {
 		http.SetCookie(w, s.cookie(r, cookieSesion, "", -1))
 		http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
 		return

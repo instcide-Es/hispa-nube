@@ -139,6 +139,9 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 	ip := ipCliente(r)
 	claveCuenta := claveCuentaIP(usuario, ip)
 
+	// Tope global por cuenta (menor a): retrasa si la cuenta está «caliente». No bloquea.
+	s.retrasaSiCuentaCaliente(r.Context(), usuario)
+
 	// Mismo freno de fuerza bruta que la web (por IP y por cuenta+IP, fail-open).
 	if ok, falta := s.frenoIP.Permitido(ip); !ok {
 		escribirJSON(w, http.StatusTooManyRequests, map[string]string{
@@ -165,12 +168,14 @@ func (s *Servidor) apiAccederAppHandler(w http.ResponseWriter, r *http.Request) 
 	if u == nil || !valido {
 		s.frenoIP.Fallo(ip)
 		s.frenoCuenta.Fallo(claveCuenta)
+		s.frenoCuentaGlobal.Fallo(claveGlobal(usuario)) // tope global por cuenta (menor a)
 		s.registro.Info("acceso de app fallido", "ip", ip, "usuario", usuarioParaRegistro(usuario, u != nil))
 		escribirJSON(w, http.StatusUnauthorized, map[string]string{"error": "Usuario o contraseña incorrectos."})
 		return
 	}
 	s.frenoIP.Acierto(ip)
 	s.frenoCuenta.Exito(claveCuenta)
+	s.frenoCuentaGlobal.Acierto(claveGlobal(usuario))
 
 	// Cuenta deshabilitada por el administrador: no puede entrar desde la app.
 	if !u.Habilitado {
