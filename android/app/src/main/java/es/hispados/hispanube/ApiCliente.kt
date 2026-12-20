@@ -49,7 +49,9 @@ class ApiCliente(baseUrl: String, private val token: String?) {
             val txt = leer(c)
             val j = JSONObject(txt)
             if (c.responseCode == 200) {
-                return Pair(j.getString("token"), j.optString("usuario", usuario))
+                val tok = j.optString("token", "")
+                if (tok.isBlank()) throw ApiError("Respuesta inesperada del servidor.")
+                return Pair(tok, j.optString("usuario", usuario))
             }
             throw ApiError(j.optString("error", "No se pudo entrar."))
         } catch (e: ApiError) {
@@ -70,7 +72,11 @@ class ApiCliente(baseUrl: String, private val token: String?) {
         try {
             c.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
             val j = JSONObject(leer(c))
-            if (c.responseCode == 200) return Pair(j.getString("token"), j.optString("usuario", ""))
+            if (c.responseCode == 200) {
+                val tok = j.optString("token", "")
+                if (tok.isBlank()) throw ApiError("Respuesta inesperada del servidor.")
+                return Pair(tok, j.optString("usuario", ""))
+            }
             throw ApiError(j.optString("error", "No se pudo emparejar."))
         } catch (e: ApiError) {
             throw e

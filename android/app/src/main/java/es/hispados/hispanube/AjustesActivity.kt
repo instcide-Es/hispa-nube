@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
@@ -155,6 +156,42 @@ class AjustesActivity : AppCompatActivity() {
             tSesion.text = "⚠ Ese código QR no es de Hispa Nube."
             return
         }
+        // SEGURIDAD (M-1/M-2): un QR ajeno podría apuntar la copia a OTRO servidor y subir ahí todo
+        // el carrete. Por eso: exigir https, ENSEÑAR la dirección y pedir confirmación; y si cambia
+        // respecto a la que ya había, avisar fuerte y pedir doble confirmación.
+        if (!url.startsWith("https://")) {
+            tSesion.text = "⚠ Ese QR apunta a una dirección NO segura (debe empezar por https://). Por seguridad no se usa."
+            return
+        }
+        val actual = Ajustes.servidorEfectivo
+        val distinta = actual.isNotBlank() && !actual.equals(url, ignoreCase = true)
+
+        val mensaje = StringBuilder("Vas a conectar este móvil a:\n\n$url\n\n¿Es tu nube?")
+        if (distinta) {
+            mensaje.append("\n\n⚠ ATENCIÓN: esta dirección es DISTINTA de la que ya tenías:\n")
+                .append(actual)
+                .append("\n\nConéctate SOLO si de verdad es tu nube. Si no la reconoces, pulsa NO.")
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (distinta) "¿Seguro que es TU nube?" else "Conectar el móvil")
+            .setMessage(mensaje.toString())
+            .setNegativeButton("No", null)
+        if (distinta) {
+            dlg.setPositiveButton("Sí, es mi nube") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Confirmar de nuevo")
+                    .setMessage("Vas a CAMBIAR la nube de este móvil a:\n\n$url\n\n¿Lo confirmas?")
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Sí, conectar") { _, _ -> conectarConQr(url, codigo) }
+                    .show()
+            }
+        } else {
+            dlg.setPositiveButton("Sí, conectar") { _, _ -> conectarConQr(url, codigo) }
+        }
+        dlg.show()
+    }
+
+    private fun conectarConQr(url: String, codigo: String) {
         Ajustes.servidorUrl = url
         eUrl.setText(url)
         pBar.visibility = ProgressBar.VISIBLE
@@ -185,6 +222,10 @@ class AjustesActivity : AppCompatActivity() {
         if (url.isBlank() || usuario.isBlank() || clave.isBlank()) {
             Toast.makeText(this, "Rellena dirección, usuario y contraseña.", Toast.LENGTH_LONG).show(); return
         }
+        if (!url.startsWith("https://")) {   // M-2: exigir conexión segura
+            tSesion.text = "⚠ La dirección debe empezar por https:// (conexión segura)."
+            return
+        }
         Ajustes.servidorUrl = url
         bEntrar.isEnabled = false
         pBar.visibility = ProgressBar.VISIBLE
@@ -199,8 +240,10 @@ class AjustesActivity : AppCompatActivity() {
                 Toast.makeText(this@AjustesActivity, "¡Listo! Ya has entrado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {
-                // Error de lógica (p. ej. usuario/contraseña): mensaje claro del servidor.
-                tSesion.text = "⚠ " + (e.message ?: "Usuario o contraseña incorrectos.")
+                // Error de lógica (usuario/contraseña, o 2FA exigido): mensaje del servidor + pista
+                // del QR (M-4: con 2FA la clave ya no basta; hay que entrar con el QR).
+                tSesion.text = "⚠ " + (e.message ?: "Usuario o contraseña incorrectos.") +
+                    "\n\nSi tu nube pide segundo factor (2FA), entra con el botón «Escanear QR»."
             } catch (e: Exception) {
                 // No hubo respuesta del servidor: mensaje claro, nunca quedarse mudo.
                 tSesion.text = "⚠ No puedo conectar con el servidor.\nRevisa la dirección y tu conexión a internet."

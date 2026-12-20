@@ -13,18 +13,23 @@ class App : Application() {
         super.onCreate()
         Ajustes.ctxGlobal = applicationContext
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            val canal = NotificationChannel(
-                SyncWorker.CANAL, getString(R.string.canal_copia_nombre),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply { description = getString(R.string.canal_copia_desc) }
-            nm.createNotificationChannel(canal)
-        }
-
-        // Si la copia estaba activada y hay sesión, reprogramarla al arrancar la app.
-        if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
-            Programador.programar(applicationContext)
+        // Todo lo del arranque va blindado: pase lo que pase (canal, WorkManager…), la app NUNCA
+        // debe cerrarse al abrir. Si algo falla, se ignora y la pantalla de inicio sale igual.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = getSystemService(NotificationManager::class.java)
+                val canal = NotificationChannel(
+                    SyncWorker.CANAL, getString(R.string.canal_copia_nombre),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = getString(R.string.canal_copia_desc) }
+                nm.createNotificationChannel(canal)
+            }
+            // Si la copia estaba activada y hay sesión, reprogramarla al arrancar la app.
+            if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
+                Programador.programar(applicationContext)
+            }
+        } catch (t: Throwable) {
+            // Nunca tumbar el arranque por esto.
         }
     }
 }

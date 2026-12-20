@@ -46,7 +46,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         } catch (e: IOException) {
             // Corte de red o del servidor: reintentar más tarde (WorkManager aplica su espera).
             Result.retry()
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
+            // CUALQUIER otro fallo (parseo, servicio en primer plano, memoria…): no tumbar el
+            // proceso nunca; se reintenta más tarde. La pantalla de la app sigue abriéndose igual.
             Result.retry()
         }
     }
