@@ -76,6 +76,7 @@ type resumen struct {
 	cuenta                                   string
 	vistasFoto, vistasVideo                  int
 	guardadas, duplicadas, errores, noMedios int
+	noRegulares                              int // enlaces simbólicos, tuberías… que se saltan
 }
 
 func main() {
@@ -175,6 +176,10 @@ func main() {
 				r.cuenta, r.guardadas, r.duplicadas, r.errores,
 				r.vistasFoto+r.vistasVideo, r.vistasFoto, r.vistasVideo)
 		}
+		if r.noRegulares > 0 {
+			fmt.Fprintf(os.Stderr, "%s: %d enlaces simbólicos u otros ficheros especiales saltados (no se siguen)\n",
+				r.cuenta, r.noRegulares)
+		}
 	}
 	fmt.Fprintln(os.Stderr, "==================================")
 }
@@ -215,6 +220,14 @@ func importarUsuario(ctx context.Context, in fotos.Ingesta, bd *basedatos.BD, d 
 			return nil // una entrada ilegible no debe abortar el recorrido entero
 		}
 		if de.IsDir() {
+			return nil
+		}
+		// Solo ficheros NORMALES. WalkDir no entra en carpetas enlazadas, pero un FICHERO que sea
+		// enlace simbólico se abriría y se seguiría: alguien con acceso al origen podría hacer que
+		// se importase a la nube un fichero de fuera de la carpeta. Tampoco se abren tuberías,
+		// sockets ni dispositivos (abrir una tubería dejaría el importador colgado).
+		if !de.Type().IsRegular() {
+			r.noRegulares++
 			return nil
 		}
 		tipo, _, ext, ok := medios.ReconocerContenido(ruta)
