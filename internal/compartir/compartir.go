@@ -53,6 +53,15 @@ const (
 	DestinoGrupo   = "grupo"
 )
 
+// ClaveMinima es la longitud mínima de la contraseña de un enlace público (N-16). Antes eran 4
+// caracteres, muy pocos; un enlace público lo puede probar cualquiera de internet.
+const ClaveMinima = 6
+
+// itoaCompartir convierte un entero pequeño a texto (sin tirar de fmt en el camino caliente).
+func itoaCompartir(n int) string {
+	return fmt.Sprintf("%d", n)
+}
+
 // =============================================================================================
 // ENLACES PÚBLICOS
 // =============================================================================================
@@ -108,8 +117,8 @@ func CrearEnlace(ctx context.Context, bd *sql.DB, usuarioID int64, tipoRecurso s
 
 	claveHash := ""
 	if clave = strings.TrimSpace(clave); clave != "" {
-		if len([]rune(clave)) < 4 {
-			return "", 0, errors.New("la contraseña del enlace es demasiado corta (mínimo 4)")
+		if len([]rune(clave)) < ClaveMinima {
+			return "", 0, errors.New("la contraseña del enlace es demasiado corta (mínimo " + itoaCompartir(ClaveMinima) + ")")
 		}
 		h, err := usuarios.HashContrasena(clave)
 		if err != nil {

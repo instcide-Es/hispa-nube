@@ -35,7 +35,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.7.2"
+const Version = "0.7.3"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -52,18 +52,23 @@ const (
 
 // Servidor agrupa las dependencias de la aplicación web.
 type Servidor struct {
-	cfg               config.Config
-	bd                *sql.DB
-	registro          *slog.Logger
-	plantillas        *template.Template
-	inicio            time.Time
-	cola              *cola.Cola
-	ingesta           fotos.Ingesta
-	frenoIP           *ratelimit.Freno
-	frenoCuenta       *ratelimit.Freno
-	frenoAdmin        *ratelimit.Freno
-	frenoClavePublica *ratelimit.Freno // intentos de contraseña de enlaces públicos
-	frenoPublico      *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
+	cfg                  config.Config
+	bd                   *sql.DB
+	registro             *slog.Logger
+	plantillas           *template.Template
+	inicio               time.Time
+	cola                 *cola.Cola
+	ingesta              fotos.Ingesta
+	frenoIP              *ratelimit.Freno
+	frenoCuenta          *ratelimit.Freno
+	frenoAdmin           *ratelimit.Freno
+	frenoClavePublica    *ratelimit.Freno // intentos de contraseña de enlaces públicos
+	frenoPublico         *ratelimit.Freno // peticiones a medios públicos (suave, fail-open)
+	frenoPublicoDescarga *ratelimit.Freno // descargas públicas (/d/): trabajo caro, tope por IP bajo (N-15)
+
+	// semLimpieza limita a unas pocas limpiezas EXIF/vídeo CARAS a la vez en toda la nube, para que
+	// un puñado de descargas públicas simultáneas no tumben la Pi (CPU + disco). Ver N-15.
+	semLimpieza chan struct{}
 
 	// Segundo factor (2FA). La clave de cifrado del secreto se carga una sola vez de un fichero de
 	// la carpeta de datos (nunca del repositorio). Las entradas «pendientes» guardan, en memoria,
@@ -117,8 +122,13 @@ func Nuevo(cfg config.Config, bd *sql.DB, registro *slog.Logger) *Servidor {
 		frenoClavePublica: ratelimit.Nuevo(10, 15*time.Minute, 15*time.Minute),
 		// Medios públicos: tope generoso por IP (una galería carga muchas miniaturas de golpe).
 		frenoPublico: ratelimit.Nuevo(600, time.Minute, time.Minute),
-		pend2FA:      map[string]pendiente2FA{},
-		davCache:     map[string]entradaDAVCache{},
+		// Descargas públicas (/d/): cada una puede lanzar ffmpeg/libvips → tope por IP MUCHO más
+		// bajo (N-15). 30 por minuto por IP es de sobra para una persona bajando fotos.
+		frenoPublicoDescarga: ratelimit.Nuevo(30, time.Minute, time.Minute),
+		// Como mucho 3 limpiezas caras (ffmpeg/libvips) a la vez en toda la nube.
+		semLimpieza: make(chan struct{}, 3),
+		pend2FA:     map[string]pendiente2FA{},
+		davCache:    map[string]entradaDAVCache{},
 	}
 }
 
@@ -156,7 +166,9 @@ func (s *Servidor) mantenimiento(ctx context.Context) {
 			s.frenoCuenta.Limpiar()
 			s.frenoClavePublica.Limpiar()
 			s.frenoPublico.Limpiar()
+			s.frenoPublicoDescarga.Limpiar()
 			s.limpiarPendientes2FA()
+			s.purgarCachePublico()
 			s.tareasPeriodicas(ctx)
 		}
 	}

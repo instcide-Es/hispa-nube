@@ -87,7 +87,7 @@ func (s *Servidor) publicoPaginaHandler(w http.ResponseWriter, r *http.Request) 
 	base := s.prefijo(r) + "/c/" + e.Token
 	if e.TipoRecurso == compartir.RecursoFoto {
 		f, _ := fotos.ObtenerCualquiera(r.Context(), s.bd, e.RecursoID)
-		if f == nil {
+		if f == nil || f.Borrado { // N-14: foto del enlace ahora en la papelera → no existe
 			http.NotFound(w, r)
 			return
 		}
@@ -136,19 +136,28 @@ func (s *Servidor) publicoClaveHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := ipCliente(r)
-	clave := "clavepub:" + ip
-	if ok, falta := s.frenoClavePublica.Permitido(clave); !ok {
+	// Freno por IP Y por ENLACE (N-16): así no se puede probar contraseñas sin fin ni cambiando de
+	// IP (tope por enlace) ni contra muchos enlaces desde una IP (tope por IP).
+	claveIP := "clavepub:ip:" + ip
+	claveEnlace := "clavepub:enlace:" + strconv.FormatInt(e.ID, 10)
+	if ok, falta := s.frenoClavePublica.Permitido(claveIP); !ok {
 		s.publicoPedirClave(w, r, e, "Demasiados intentos. Prueba otra vez dentro de "+redondearMin(falta)+".")
+		return
+	}
+	if ok, falta := s.frenoClavePublica.Permitido(claveEnlace); !ok {
+		s.publicoPedirClave(w, r, e, "Demasiados intentos con este enlace. Prueba otra vez dentro de "+redondearMin(falta)+".")
 		return
 	}
 	_ = r.ParseForm()
 	if !compartir.ComprobarClave(e, r.PostForm.Get("clave")) {
-		s.frenoClavePublica.Fallo(clave)
+		s.frenoClavePublica.Fallo(claveIP)
+		s.frenoClavePublica.Fallo(claveEnlace)
 		s.registro.Info("enlace público: contraseña incorrecta", "ip", ip, "enlace", e.ID)
 		s.publicoPedirClave(w, r, e, "Contraseña incorrecta.")
 		return
 	}
-	s.frenoClavePublica.Exito(clave)
+	s.frenoClavePublica.Exito(claveIP)
+	s.frenoClavePublica.Exito(claveEnlace)
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieClavePublica(e.ID),
 		Value:    compartir.SecretoCookie(e),
@@ -193,7 +202,9 @@ func (s *Servidor) publicoAcceso(w http.ResponseWriter, r *http.Request) (*compa
 		return nil, nil
 	}
 	f, _ := fotos.ObtenerCualquiera(r.Context(), s.bd, fotoID)
-	if f == nil {
+	if f == nil || f.Borrado {
+		// N-14: una foto en la PAPELERA no se sirve ni por la URL directa (/c/TOKEN/m|ver|d/ID),
+		// aunque la lista de la página ya la oculte. 404 uniforme, como si no existiera.
 		http.NotFound(w, r)
 		return nil, nil
 	}
@@ -236,42 +247,33 @@ func (s *Servidor) publicoDescargarHandler(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "este enlace solo permite ver, no descargar", http.StatusForbidden)
 		return
 	}
+	// N-15: tope por IP MUCHO más bajo para las descargas (trabajo caro), y servido por caché +
+	// semáforo para no tumbar la Pi con varias descargas a la vez.
+	if !s.permisoDescargaPublica(w, r) {
+		return
+	}
 	nombre := nombreSeguro(f.NombreOriginal)
 	if nombre == "" {
 		nombre = "medio-" + itoa(int(f.ID))
 	}
-	w.Header().Set("Cache-Control", "private, no-store")
-
+	tipo := "img"
 	if f.Tipo == "video" {
-		tmp, err := limpia.LimpiarVideo(r.Context(), f.Ruta, s.cfg.RutaDatos+"/tmp/publico")
-		if err != nil {
-			s.registro.Error("limpiar vídeo público", "foto", f.ID, "error", err)
-			http.Error(w, "no se pudo preparar el vídeo", http.StatusInternalServerError)
-			return
-		}
-		defer os.Remove(tmp)
-		fichero, err := os.Open(tmp)
-		if err != nil {
-			http.Error(w, "no se pudo preparar el vídeo", http.StatusInternalServerError)
-			return
-		}
-		defer fichero.Close()
-		info, _ := fichero.Stat()
-		w.Header().Set("Content-Type", f.Mime)
-		w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`"`)
-		http.ServeContent(w, r, nombre, info.ModTime(), fichero)
-		return
+		tipo = "vid"
 	}
+	s.servirLimpioCacheado(w, r, tipo, f.Hash, f.Ruta, f.Mime, nombre, true)
+}
 
-	// Imagen: se limpia al vuelo (JPEG/PNG en Go; HEIC/WebP/AVIF → JPEG limpio con libvips).
-	w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`"`)
-	mime, err := limpia.LimpiarFicheroImagen(r.Context(), f.Ruta, f.Mime, w)
-	if err != nil {
-		s.registro.Error("limpiar imagen pública", "foto", f.ID, "error", err)
-		// Si ya se escribió algo, no se puede cambiar la cabecera; el registro basta.
-		return
+// permisoDescargaPublica aplica el freno por IP de las descargas públicas (N-15). Devuelve false
+// (y ya ha respondido 429) si se pasa del tope. Cuenta esta descarga para el tope.
+func (s *Servidor) permisoDescargaPublica(w http.ResponseWriter, r *http.Request) bool {
+	clave := "pubdesc:" + ipCliente(r)
+	if ok, falta := s.frenoPublicoDescarga.Permitido(clave); !ok {
+		http.Error(w, "Demasiadas descargas desde tu conexión. Prueba otra vez dentro de "+redondearMin(falta)+".",
+			http.StatusTooManyRequests)
+		return false
 	}
-	_ = mime
+	s.frenoPublicoDescarga.Fallo(clave) // cada descarga cuenta para el tope por minuto
+	return true
 }
 
 // publicoVerHandler sirve la versión grande para mirar en línea (sin descargar), LIMPIA de EXIF.

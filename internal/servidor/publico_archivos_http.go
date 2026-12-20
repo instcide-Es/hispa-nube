@@ -19,7 +19,6 @@ import (
 
 	"hispanube/internal/archivos"
 	"hispanube/internal/compartir"
-	"hispanube/internal/limpia"
 )
 
 // publicoEnlaceArchivos resuelve el enlace (carpeta o fichero), aplica noindex, freno por IP y la
@@ -73,6 +72,16 @@ func (s *Servidor) pintarCarpetaPublica(w http.ResponseWriter, r *http.Request, 
 	// La carpeta pedida tiene que ser la raíz compartida o una descendiente suya (del dueño).
 	dentro, err := alm.CarpetaDentroDe(r.Context(), e.UsuarioID, e.RecursoID, carpetaID)
 	if err != nil || !dentro {
+		http.NotFound(w, r)
+		return
+	}
+	// N-14: ni la carpeta compartida ni la que se navega pueden estar en la PAPELERA
+	// (ObtenerCarpetaCualquiera filtra borrado=0: si está borrada, devuelve nil → 404).
+	if c, _ := alm.ObtenerCarpetaCualquiera(r.Context(), carpetaID); c == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if c, _ := alm.ObtenerCarpetaCualquiera(r.Context(), e.RecursoID); c == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -195,12 +204,8 @@ func (s *Servidor) publicoArchivoVerHandler(w http.ResponseWriter, r *http.Reque
 		w.Header().Set("Content-Disposition", `inline; filename="`+nombreSeguro(f.Nombre)+`"`)
 		http.ServeContent(w, r, f.Nombre, info.ModTime(), fichero)
 	case archivos.EsImagenPrevisualizable(f.Mime):
-		mime, err := limpia.LimpiarFicheroImagen(r.Context(), f.Ruta, f.Mime, w)
-		if err != nil {
-			s.registro.Error("limpiar imagen pública (archivo)", "archivo", f.ID, "error", err)
-			return
-		}
-		_ = mime // la cabecera Content-Type no se puede fijar tras escribir; el navegador la detecta por la imagen
+		// N-15: imagen limpia servida por caché + semáforo (no re-limpiar en cada vista).
+		s.servirLimpioCacheado(w, r, "img", f.Hash, f.Ruta, f.Mime, nombreSeguro(f.Nombre), false)
 	default:
 		http.NotFound(w, r) // no previsualizable
 	}
@@ -217,6 +222,9 @@ func (s *Servidor) publicoArchivoDescargarHandler(w http.ResponseWriter, r *http
 		http.Error(w, "este enlace solo permite ver, no descargar", http.StatusForbidden)
 		return
 	}
+	if !s.permisoDescargaPublica(w, r) { // N-15: tope por IP de descargas
+		return
+	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	f, ok := s.publicoArchivoPermitido(r, e, id)
 	if !ok {
@@ -227,15 +235,14 @@ func (s *Servidor) publicoArchivoDescargarHandler(w http.ResponseWriter, r *http
 	if nombre == "" {
 		nombre = "archivo"
 	}
+	if archivos.EsImagenPrevisualizable(f.Mime) || f.Mime == "image/webp" || f.Mime == "image/heic" || f.Mime == "image/heif" || f.Mime == "image/avif" {
+		// N-15: imagen limpia servida por caché + semáforo.
+		s.servirLimpioCacheado(w, r, "img", f.Hash, f.Ruta, f.Mime, nombre, true)
+		return
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+nombre+`"`)
-	if archivos.EsImagenPrevisualizable(f.Mime) || f.Mime == "image/webp" || f.Mime == "image/heic" || f.Mime == "image/heif" || f.Mime == "image/avif" {
-		if _, err := limpia.LimpiarFicheroImagen(r.Context(), f.Ruta, f.Mime, w); err != nil {
-			s.registro.Error("limpiar imagen pública (descarga archivo)", "archivo", f.ID, "error", err)
-		}
-		return
-	}
 	// PDF y cualquier otro: servir el original tal cual (no se recomprime ni se toca).
 	fichero, err := os.Open(f.Ruta)
 	if err != nil {
@@ -259,6 +266,16 @@ func (s *Servidor) publicoCarpetaZipHandler(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "este enlace solo permite ver, no descargar", http.StatusForbidden)
 		return
 	}
+	if !s.permisoDescargaPublica(w, r) { // N-15: tope por IP
+		return
+	}
+	// Un zip público limpia EXIF de muchas imágenes: ocupa un hueco del semáforo global para que
+	// no se lancen varios a la vez y tumben la Pi.
+	if !s.tomarSemLimpieza(r.Context()) {
+		http.Error(w, "La nube está ocupada preparando descargas. Prueba dentro de unos segundos.", http.StatusTooManyRequests)
+		return
+	}
+	defer s.soltarSemLimpieza()
 	alm := s.almacenArchivos()
 	carpetaID := e.RecursoID
 	if v := r.PathValue("cid"); v != "" {
@@ -270,6 +287,15 @@ func (s *Servidor) publicoCarpetaZipHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	c, _ := alm.ObtenerCarpetaCualquiera(r.Context(), carpetaID)
+	if c == nil { // N-14: carpeta en la papelera → no se sirve el zip
+		http.NotFound(w, r)
+		return
+	}
+	// comprobar también que la raíz compartida no esté en la papelera
+	if raiz, _ := alm.ObtenerCarpetaCualquiera(r.Context(), e.RecursoID); raiz == nil {
+		http.NotFound(w, r)
+		return
+	}
 	nombre := e.Titulo
 	if c != nil {
 		nombre = c.Nombre
