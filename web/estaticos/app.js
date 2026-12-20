@@ -180,6 +180,20 @@
     document.getElementById("visor-cerrar").addEventListener("click", cerrar);
     document.getElementById("visor-ant").addEventListener("click", (e) => { e.stopPropagation(); mover(-1); });
     document.getElementById("visor-sig").addEventListener("click", (e) => { e.stopPropagation(); mover(1); });
+
+    // Botones visibles de zoom «+ / −» (mejora 3): además de la rueda, el doble clic/toque y el
+    // pellizco (que siguen igual), para quien no conozca esos gestos. Acercan/alejan por el centro.
+    if (!visor.querySelector(".visor-zoom")) {
+      const cz = document.createElement("div");
+      cz.className = "visor-zoom";
+      const bMas = document.createElement("button"); bMas.type = "button"; bMas.textContent = "+"; bMas.setAttribute("aria-label", "Acercar"); bMas.title = "Acercar";
+      const bMenos = document.createElement("button"); bMenos.type = "button"; bMenos.textContent = "−"; bMenos.setAttribute("aria-label", "Alejar"); bMenos.title = "Alejar";
+      cz.appendChild(bMas); cz.appendChild(bMenos);
+      visor.appendChild(cz);
+      const centro = () => { const r = medio.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      bMas.addEventListener("click", (e) => { e.stopPropagation(); const c = centro(); zoomEn(1.5, c[0], c[1]); });
+      bMenos.addEventListener("click", (e) => { e.stopPropagation(); const c = centro(); zoomEn(1 / 1.5, c[0], c[1]); });
+    }
     // Tocar el fondo (el propio visor o la zona oscura alrededor de la foto) cierra.
     // (Si se acaba de arrastrar la foto ampliada y se suelta sobre el fondo, eso NO es «tocar
     // fuera»: no debe cerrar.)
@@ -295,15 +309,16 @@
         it.favorita = !!d.favorito;
         if (obtenerItems()[idx] === it) pintarFavorito(it);
         avisar(it.favorita ? "Guardada en tus favoritos" : "Quitada de tus favoritos");
-      } catch (e) { alert("No se ha podido cambiar el favorito. Prueba otra vez en un momento."); }
+      } catch (e) { HN.aviso("No se ha podido cambiar el favorito. Prueba otra vez en un momento."); }
     };
     const btnBorrar = document.getElementById("visor-borrar");
     if (btnBorrar) btnBorrar.onclick = async () => {
       const items = obtenerItems();
       const it = items[idx]; if (!it) return;
-      if (!confirm(it.tipo === "video"
+      if (!(await HN.confirmar(it.tipo === "video"
         ? "¿Enviar este vídeo a la papelera? Podrás recuperarlo desde «Papelera de fotos»."
-        : "¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».")) return;
+        : "¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».",
+        { titulo: "Enviar a la papelera", aceptar: "Sí, a la papelera", peligro: true }))) return;
       try {
         const r = await api(U("/foto/" + it.id + "/borrar"), { method: "POST" });
         if (!r.ok) throw new Error("no borrada");            // si el servidor dice que no, no se quita de la vista
@@ -316,7 +331,7 @@
         if (items.length === 0) { cerrar(); return; }      // era la última: volver a la galería
         if (idx >= items.length) idx = items.length - 1;    // era el final: mostrar la anterior
         pintar();                                           // si no, se ve la SIGUIENTE (mismo idx)
-      } catch (e) { alert("No se ha podido borrar. Prueba otra vez en un momento."); }
+      } catch (e) { HN.aviso("No se ha podido borrar. Prueba otra vez en un momento."); }
     };
     return { abrir, idActual: () => { const it = obtenerItems()[idx]; return it ? it.id : 0; } };
   }
@@ -355,7 +370,7 @@
           });
           bien = r.ok;
         } catch (e) {}
-        if (!bien) { alert("No se han podido añadir al álbum. Prueba otra vez en un momento."); return; }
+        if (!bien) { HN.aviso("No se han podido añadir al álbum. Prueba otra vez en un momento."); return; }
         cerrar();
         avisar(ids.length + (ids.length === 1 ? " foto añadida" : " fotos añadidas") + " a «" + a.nombre + "»");
         if (alTerminar) alTerminar();
@@ -367,7 +382,7 @@
     nuevo.className = "boton-grande"; nuevo.textContent = "➕ Crear álbum nuevo";
     nuevo.style.marginTop = "10px";
     nuevo.onclick = async () => {
-      const nombre = prompt("Nombre del álbum nuevo:");
+      const nombre = await HN.pedir("¿Cómo quieres llamar al álbum nuevo?", { titulo: "Álbum nuevo", marcador: "Nombre del álbum", aceptar: "Crear" });
       if (!nombre) return;
       const r = await api(U("/api/albumes"), {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -383,7 +398,7 @@
         avisar("Álbum «" + nombre + "» creado con " + ids.length + (ids.length === 1 ? " foto" : " fotos"));
         if (alTerminar) alTerminar();
       } else {
-        alert(d.error || "No se pudo crear el álbum");
+        HN.aviso(d.error || "No se pudo crear el álbum");
       }
     };
 
@@ -648,21 +663,22 @@
 
     async function borrarSeleccionadas() {
       const ids = [...seleccion];
-      if (!ids.length) { alert("Primero marca las fotos que quieras borrar."); return; }
+      if (!ids.length) { HN.aviso("Primero marca las fotos que quieras borrar."); return; }
       const n = ids.length;
-      if (!confirm("¿Borrar " + n + (n === 1 ? " foto?" : " fotos?") +
-          "\n\nIrán a la papelera de fotos; podrás recuperarlas desde allí.")) return;
+      if (!(await HN.confirmar("¿Borrar " + n + (n === 1 ? " foto?" : " fotos?") +
+          "\n\nIrán a la papelera de fotos; podrás recuperarlas desde allí.",
+          { titulo: "Enviar a la papelera", aceptar: "Sí, a la papelera", peligro: true }))) return;
       try {
         const r = await api(U("/api/fotos/borrar"), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fotos: ids }),
         });
         const d = await r.json();
-        if (!r.ok) { alert("No se han podido borrar. Prueba otra vez en un momento."); return; }
+        if (!r.ok) { HN.aviso("No se han podido borrar. Prueba otra vez en un momento."); return; }
         const b = d.borradas || n;
         avisar(b === 1 ? "1 foto enviada a la papelera" : b + " fotos enviadas a la papelera");
         setTimeout(() => location.reload(), 700);
-      } catch (e) { alert("No se han podido borrar. Prueba otra vez en un momento."); }
+      } catch (e) { HN.aviso("No se han podido borrar. Prueba otra vez en un momento."); }
     }
 
     function pintarCabeceras() {
@@ -743,7 +759,7 @@
         (d.ids || []).forEach((id) => seleccion.add(Number(id)));
       } catch (e) {
         console.error(e);
-        alert("No se han podido marcar todas. Comprueba la conexión y prueba otra vez.");
+        HN.aviso("No se han podido marcar todas. Comprueba la conexión y prueba otra vez.");
         return;
       }
       modoTodo = true;
@@ -782,7 +798,7 @@
     if (btnNada) btnNada.onclick = () => quitarTodo();
     const btnAnadir = document.getElementById("btn-anadir-album");
     if (btnAnadir) btnAnadir.onclick = () => {
-      if (!seleccion.size) { alert("Primero toca las fotos que quieras."); return; }
+      if (!seleccion.size) { HN.aviso("Primero toca las fotos que quieras."); return; }
       // Una vez añadidas al álbum, la selección ya ha cumplido: se cierra sola.
       elegirAlbum([...seleccion], terminarSeleccion);
     };
@@ -824,7 +840,7 @@
     if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; btnSel.textContent = "Seleccionar para quitar"; barraSel.hidden = true; seleccion.clear(); linea.querySelectorAll(".sel").forEach(c => c.classList.remove("sel")); };
     const btnQuitar = document.getElementById("btn-quitar-album");
     if (btnQuitar) btnQuitar.onclick = async () => {
-      if (!seleccion.size) { alert("Primero toca las fotos que quieras quitar."); return; }
+      if (!seleccion.size) { HN.aviso("Primero toca las fotos que quieras quitar."); return; }
       await api(U("/api/albumes/" + albumID + "/quitar"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fotos: [...seleccion] }),
@@ -833,7 +849,8 @@
     };
     const btnBorrar = document.getElementById("btn-borrar-album");
     if (btnBorrar) btnBorrar.onclick = async () => {
-      if (!confirm("¿Borrar este álbum? Las fotos NO se borran, solo el álbum.")) return;
+      if (!(await HN.confirmar("¿Borrar este álbum? Las fotos NO se borran, solo el álbum.",
+        { titulo: "Borrar álbum", aceptar: "Sí, borrar el álbum", peligro: true }))) return;
       await api(U("/api/albumes/" + albumID + "/borrar"), { method: "POST" });
       location.href = U("/albumes");
     };
@@ -873,14 +890,14 @@
       });
     }
     if (btnNuevo) btnNuevo.onclick = async () => {
-      const nombre = prompt("Nombre del álbum nuevo:");
+      const nombre = await HN.pedir("¿Cómo quieres llamar al álbum nuevo?", { titulo: "Álbum nuevo", marcador: "Nombre del álbum", aceptar: "Crear" });
       if (!nombre) return;
       const r = await api(U("/api/albumes"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre: nombre }),
       });
       const d = await r.json();
-      if (d.error) { alert(d.error); return; }
+      if (d.error) { HN.aviso(d.error); return; }
       cargar();
     };
     cargar();

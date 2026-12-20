@@ -187,7 +187,7 @@
   function iniciarCompartido() {
     document.querySelectorAll("[data-revocar-enlace]").forEach((b) => {
       b.onclick = async () => {
-        if (!confirm("¿Dejar de compartir este enlace? El que lo tenga dejará de poder abrirlo.")) return;
+        if (!(await HN.confirmar("¿Dejar de compartir este enlace? El que lo tenga dejará de poder abrirlo.", { titulo: "Dejar de compartir", aceptar: "Sí, revocar", peligro: true }))) return;
         const r = await api(U("/api/compartir/enlace/" + b.dataset.revocarEnlace + "/revocar"), { method: "POST" });
         if (r.ok) { const fila = b.closest(".fila-comp"); if (fila) fila.remove(); avisar("Enlace revocado"); }
         else { const d = await r.json().catch(() => ({})); avisar(d.error || "No se pudo revocar"); }
@@ -195,7 +195,7 @@
     });
     document.querySelectorAll("[data-revocar-comparticion]").forEach((b) => {
       b.onclick = async () => {
-        if (!confirm("¿Dejar de compartir con esta persona o grupo?")) return;
+        if (!(await HN.confirmar("¿Dejar de compartir con esta persona o grupo?", { titulo: "Dejar de compartir", aceptar: "Sí, revocar", peligro: true }))) return;
         const r = await api(U("/api/compartir/" + b.dataset.revocarComparticion + "/revocar"), { method: "POST" });
         if (r.ok) { const fila = b.closest(".fila-comp"); if (fila) fila.remove(); avisar("Compartición revocada"); }
         else { const d = await r.json().catch(() => ({})); avisar(d.error || "No se pudo revocar"); }
