@@ -125,6 +125,16 @@ func (s *Servidor) papeleraFotosPaginaHandler(w http.ResponseWriter, r *http.Req
 	})
 }
 
+// papeleraFotosRestaurarTodasHandler devuelve a la galería todo lo que hay en la papelera de fotos.
+func (s *Servidor) papeleraFotosRestaurarTodasHandler(w http.ResponseWriter, r *http.Request) {
+	u := usuarioActual(r)
+	if _, err := fotos.RestaurarTodas(r.Context(), s.bd, u.ID); err != nil {
+		s.registro.Error("restaurar toda la papelera de fotos", "error", err)
+	}
+	go s.recalcularAvisos(contextoFondo(), u)
+	http.Redirect(w, r, s.prefijo(r)+"/papelera-fotos", http.StatusSeeOther)
+}
+
 func (s *Servidor) papeleraFotosVaciarHandler(w http.ResponseWriter, r *http.Request) {
 	u := usuarioActual(r)
 	lista, _ := fotos.FotosEnPapelera(r.Context(), s.bd, u.ID)

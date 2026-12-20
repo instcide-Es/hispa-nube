@@ -110,6 +110,23 @@ func TestBorrarVarios(t *testing.T) {
 	if err := Restaurar(ctx, bd, mias[0], 1); err != nil {
 		t.Fatalf("no se pudo restaurar: %v", err)
 	}
+	// Y la pareja del borrado en bloque: restaurarlas todas de una vez (solo las propias).
+	if _, err := bd.Exec(`UPDATE fotos SET borrado = 1 WHERE id = ?`, ajena); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := RestaurarTodas(ctx, bd, 1); err != nil || n != 849 {
+		t.Fatalf("restauradas=%d err=%v", n, err)
+	}
+	if c, _ := Contar(ctx, bd, 1); c != 900 {
+		t.Fatalf("tras restaurar todas hay %d activas", c)
+	}
+	if c, _ := Contar(ctx, bd, 2); c != 0 {
+		t.Fatalf("restaurar todas no debe tocar la papelera de otra persona")
+	}
+	if n, _ := BorrarVarios(ctx, bd, mias[:850], 1); n != 850 {
+		t.Fatalf("volver a borrar: %d", n)
+	}
+	_ = Restaurar(ctx, bd, mias[0], 1)
 	// Repetir no vuelve a contar las ya borradas.
 	if n, _ := BorrarVarios(ctx, bd, mias[1:850], 1); n != 0 {
 		t.Fatalf("segunda vez borradas=%d", n)

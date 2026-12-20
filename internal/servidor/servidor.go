@@ -356,6 +356,7 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /foto/{id}/favorito", s.conAuth(s.fotoFavoritoHandler))
 	mux.Handle("GET /papelera-fotos", s.conAuth(s.papeleraFotosPaginaHandler))
 	mux.Handle("POST /papelera-fotos/vaciar", s.conAuth(s.papeleraFotosVaciarHandler))
+	mux.Handle("POST /papelera-fotos/restaurar-todas", s.conAuth(s.papeleraFotosRestaurarTodasHandler))
 
 	mux.Handle("GET /favoritos", s.conAuth(s.favoritosPaginaHandler))
 	mux.Handle("POST /archivos/{id}/favorito", s.conAuth(s.archFavoritoHandler))

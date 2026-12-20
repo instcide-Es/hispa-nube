@@ -9,10 +9,17 @@
   </div>
 
   {{if .Fotos}}
-  <form method="post" action="{{.Prefijo}}/papelera-fotos/vaciar" data-confirmar="¿Vaciar la papelera de fotos? Esto borra DEFINITIVAMENTE todas estas fotos." class="herramientas">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
-  </form>
+  <p class="sub">{{if eq (len .Fotos) 1}}Hay 1 foto en la papelera.{{else}}Hay {{len .Fotos}} fotos en la papelera.{{end}}</p>
+  <div class="herramientas">
+    <form method="post" action="{{.Prefijo}}/papelera-fotos/restaurar-todas" data-confirmar="¿Devolver a tus fotos TODO lo que hay en la papelera?">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button type="submit" class="boton-grande">♻️ Restaurar todas</button>
+    </form>
+    <form method="post" action="{{.Prefijo}}/papelera-fotos/vaciar" data-confirmar="¿Vaciar la papelera de fotos? Esto borra DEFINITIVAMENTE todas estas fotos.">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button type="submit" class="boton-sec peligro">Vaciar la papelera (borrar del todo)</button>
+    </form>
+  </div>
 
   <div class="rejilla-papelera">
     {{range .Fotos}}

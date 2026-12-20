@@ -84,6 +84,19 @@ func BorrarVarios(ctx context.Context, bd *sql.DB, ids []int64, usuarioID int64)
 	return int(total), nil
 }
 
+// RestaurarTodas saca de la papelera TODAS las fotos del usuario de una vez (la pareja del borrado
+// en bloque: si se mandan 300 a la papelera por error, se recuperan con un solo botón y no de una
+// en una). Devuelve cuántas ha restaurado.
+func RestaurarTodas(ctx context.Context, bd *sql.DB, usuarioID int64) (int, error) {
+	res, err := bd.ExecContext(ctx,
+		`UPDATE fotos SET borrado = 0, borrado_en = '' WHERE usuario_id = ? AND borrado = 1`, usuarioID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
 // Restaurar saca una foto de la papelera.
 func Restaurar(ctx context.Context, bd *sql.DB, id, usuarioID int64) error {
 	res, err := bd.ExecContext(ctx,
