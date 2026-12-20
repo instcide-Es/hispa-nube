@@ -57,7 +57,7 @@ class CopiadorTest {
             if (alPreguntar != 0) throw error(alPreguntar)
             return hashes.filter { it in yaEnNube }.toSet()
         }
-        override fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long): IniSubida {
+        override fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long, origen: String): IniSubida {
             iniciadas.add(nombre)
             alIniciar[nombre]?.let { throw error(it) }
             nombres["s-$hash"] = nombre

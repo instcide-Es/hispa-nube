@@ -28,8 +28,10 @@ fun clasificarFallo(codigo: Int): ClaseFallo = when {
 /** El fichero del móvil no se puede leer (borrado, a medio escribir, sin permiso…). No es la red. */
 class MedioIlegible(mensaje: String, causa: Throwable? = null) : Exception(mensaje, causa)
 
-/** Lo mínimo que la copia necesita saber de una foto o vídeo del carrete. */
-data class Elemento(val id: Long, val fechaModMs: Long, val nombre: String, val tamano: Long)
+/** Lo mínimo que la copia necesita saber de una foto o vídeo del carrete. «origen» es la carpeta
+ *  del carrete de donde salió (Camera, WhatsApp Images, Screenshots…); el servidor la normaliza
+ *  a un nombre bonito para organizar la biblioteca por procedencia. */
+data class Elemento(val id: Long, val fechaModMs: Long, val nombre: String, val tamano: Long, val origen: String = "")
 
 /** Cómo está un elemento en el registro del móvil. */
 enum class Situacion { PENDIENTE, COPIADA, FALLIDA }
@@ -50,7 +52,7 @@ data class EstadoCopia(
 /** La parte de la API que usa la copia (la implementa ApiCliente; en las pruebas, un doble). */
 interface NubeSubidas {
     fun tiene(hashes: List<String>): Set<String>
-    fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long): IniSubida
+    fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long, origen: String): IniSubida
     fun subidaRecibido(id: String): Long
     fun subidaCompletar(id: String): String
 }
@@ -186,7 +188,7 @@ class Copiador(
 
     private fun subirUno(e: Elemento, hash: String) {
         val ini = try {
-            api.subidaIniciar(hash, e.nombre, e.tamano, e.fechaModMs)
+            api.subidaIniciar(hash, e.nombre, e.tamano, e.fechaModMs, e.origen)
         } catch (x: ApiError) {
             throw Rechazo(x, alEmpezar = true)
         }

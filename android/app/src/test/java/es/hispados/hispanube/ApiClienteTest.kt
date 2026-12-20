@@ -27,11 +27,14 @@ class ApiClienteTest {
     private val guardadas = ArrayList<String>()
     private val nombres = HashMap<String, String>()
     private var seq = 0
+    /** Último cuerpo JSON recibido en /api/v1/subida/iniciar (para comprobar que viaja el origen). */
+    @Volatile private var ultimoCuerpoIniciar: String = ""
 
     /** Decide la respuesta (código y cuerpo) a una petición, como haría el servidor. */
     private fun responder(ruta: String, cuerpo: String): Pair<Int, String> = when {
         ruta == "/api/v1/tiene" -> Pair(200, """{"tiene":[]}""")
         ruta == "/api/v1/subida/iniciar" -> {
+            ultimoCuerpoIniciar = cuerpo
             val nombre = Regex("\"nombre\":\"([^\"]+)\"").find(cuerpo)!!.groupValues[1]
             val falla = alIniciar[nombre]
             if (falla != null) {
@@ -97,7 +100,13 @@ class ApiClienteTest {
 
     @After fun parar() { srv.close() }
 
-    private fun iniciar(nombre: String) = api.subidaIniciar("h", nombre, 10, 1)
+    private fun iniciar(nombre: String) = api.subidaIniciar("h", nombre, 10, 1, "Camera")
+
+    @Test fun mandaElOrigenAlIniciar() {
+        api.subidaIniciar("h", "foto.jpg", 10, 1, "WhatsApp Images")
+        assertTrue("el cuerpo debe llevar el origen: $ultimoCuerpoIniciar",
+            ultimoCuerpoIniciar.contains("\"origen\":\"WhatsApp Images\""))
+    }
 
     @Test fun losRechazosLleganComoApiErrorConSuCodigo() {
         for (codigo in listOf(400, 401, 403, 404, 413)) {

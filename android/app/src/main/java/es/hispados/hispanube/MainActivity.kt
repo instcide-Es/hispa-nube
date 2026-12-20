@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var tSaludo: TextView
     private lateinit var tEstado: TextView
     private lateinit var tCopiadas: TextView
     private lateinit var tPendientes: TextView
@@ -68,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        tSaludo = findViewById(R.id.saludo)
         tEstado = findViewById(R.id.estado)
         tCopiadas = findViewById(R.id.copiadas)
         tPendientes = findViewById(R.id.pendientes)
@@ -105,6 +107,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun refrescar() {
         val sesion = AlmacenSeguro.haySesion(this) && Ajustes.servidorEfectivo.isNotBlank()
+
+        // Saludo cálido con el nombre real. Si aún no lo tenemos, un saludo genérico cariñoso.
+        val nombre = AlmacenSeguro.nombre(this)
+        tSaludo.text = if (nombre.isNotBlank()) getString(R.string.saludo, nombre)
+                       else getString(R.string.saludo_generico)
+        // Y lo refrescamos desde el servidor por si la app se instaló antes de guardar el nombre.
+        if (sesion) {
+            lifecycleScope.launch {
+                val n = withContext(Dispatchers.IO) {
+                    try { ApiCliente(Ajustes.servidorEfectivo, AlmacenSeguro.leerToken(applicationContext)).yo().second }
+                    catch (e: Exception) { "" }
+                }
+                if (n.isNotBlank() && n != nombre) {
+                    AlmacenSeguro.guardarNombre(applicationContext, n)
+                    tSaludo.text = getString(R.string.saludo, n)
+                }
+            }
+        }
+
         bCopia.text = when {
             !sesion -> "Entrar en mi nube"
             Ajustes.copiaActiva -> "Desactivar la copia automática"

@@ -24,6 +24,7 @@ object AlmacenSeguro {
     private const val K_TOKEN = "token_cif"
     private const val K_IV = "token_iv"
     private const val K_USUARIO = "usuario"
+    private const val K_NOMBRE = "nombre"
     private const val TRANS = "AES/GCM/NoPadding"
 
     private fun clave(): SecretKey {
@@ -42,7 +43,7 @@ object AlmacenSeguro {
         return kg.generateKey()
     }
 
-    fun guardarToken(ctx: Context, token: String, usuario: String) {
+    fun guardarToken(ctx: Context, token: String, usuario: String, nombre: String = "") {
         try {
             val c = Cipher.getInstance(TRANS)
             c.init(Cipher.ENCRYPT_MODE, clave())
@@ -51,10 +52,17 @@ object AlmacenSeguro {
                 .putString(K_TOKEN, Base64.encodeToString(ct, Base64.NO_WRAP))
                 .putString(K_IV, Base64.encodeToString(c.iv, Base64.NO_WRAP))
                 .putString(K_USUARIO, usuario)
+                .putString(K_NOMBRE, nombre.ifBlank { usuario })
                 .apply()
         } catch (e: Exception) {
             // Si el almacén falla, no guardamos nada (mejor pedir de nuevo el acceso).
         }
+    }
+
+    /** Actualiza solo el nombre real (p. ej. tras consultar /yo), sin tocar el token. */
+    fun guardarNombre(ctx: Context, nombre: String) {
+        if (nombre.isBlank()) return
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(K_NOMBRE, nombre).apply()
     }
 
     fun leerToken(ctx: Context): String? {
@@ -75,6 +83,13 @@ object AlmacenSeguro {
 
     fun usuario(ctx: Context): String =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(K_USUARIO, "") ?: ""
+
+    /** El nombre real para saludar; si no se guardó, cae al usuario de acceso. */
+    fun nombre(ctx: Context): String {
+        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val n = p.getString(K_NOMBRE, "") ?: ""
+        return n.ifBlank { p.getString(K_USUARIO, "") ?: "" }
+    }
 
     fun haySesion(ctx: Context): Boolean = leerToken(ctx) != null
 

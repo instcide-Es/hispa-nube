@@ -199,10 +199,10 @@ class AjustesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val disp = Build.MANUFACTURER + " " + Build.MODEL
-                val (token, nombre) = withContext(Dispatchers.IO) {
+                val acc = withContext(Dispatchers.IO) {
                     ApiCliente(url, null).emparejar(codigo, disp)
                 }
-                AlmacenSeguro.guardarToken(applicationContext, token, nombre)
+                AlmacenSeguro.guardarToken(applicationContext, acc.token, acc.usuario, acc.nombre)
                 Toast.makeText(this@AjustesActivity, "¡Listo! Móvil conectado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {
@@ -233,10 +233,10 @@ class AjustesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val disp = Build.MANUFACTURER + " " + Build.MODEL
-                val (token, nombre) = withContext(Dispatchers.IO) {
+                val acc = withContext(Dispatchers.IO) {
                     ApiCliente(url, null).acceder(usuario, clave, disp)
                 }
-                AlmacenSeguro.guardarToken(applicationContext, token, nombre)
+                AlmacenSeguro.guardarToken(applicationContext, acc.token, acc.usuario, acc.nombre)
                 Toast.makeText(this@AjustesActivity, "¡Listo! Ya has entrado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {

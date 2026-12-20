@@ -16,6 +16,10 @@ class ApiError(mensaje: String, val codigo: Int = 0) : Exception(mensaje)
 /** Resultado de iniciar una subida. */
 data class IniSubida(val estado: String, val subidaId: String, val recibido: Long)
 
+/** Datos de la sesión tras entrar o emparejar: el token, el usuario de acceso y el nombre real
+ *  (el bonito, para saludar «Hola, {nombre}»). */
+data class Acceso(val token: String, val usuario: String, val nombre: String)
+
 /**
  * Cliente de la API de Hispa Nube para la app. Habla HTTP/JSON sobre HTTPS con la URL que el
  * usuario configura. Los cortes de red y lo pasajero lanzan IOException (para que WorkManager
@@ -38,8 +42,8 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
         return s.bufferedReader().use { it.readText() }
     }
 
-    /** Entra con usuario+contraseña y devuelve (token, nombreUsuario). */
-    fun acceder(usuario: String, contrasena: String, dispositivo: String): Pair<String, String> {
+    /** Entra con usuario+contraseña y devuelve el acceso (token, usuario y nombre real). */
+    fun acceder(usuario: String, contrasena: String, dispositivo: String): Acceso {
         val c = abrir("/api/v1/acceder", "POST")
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
@@ -52,7 +56,8 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
             if (c.responseCode == 200) {
                 val tok = j.optString("token", "")
                 if (tok.isBlank()) throw ApiError("Respuesta inesperada del servidor.")
-                return Pair(tok, j.optString("usuario", usuario))
+                val u = j.optString("usuario", usuario)
+                return Acceso(tok, u, j.optString("nombre", u))
             }
             throw ApiError(j.optString("error", "No se pudo entrar."))
         } catch (e: ApiError) {
@@ -64,8 +69,8 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
         }
     }
 
-    /** Canjea el código de un QR de «Conectar un móvil» por el token de app. Devuelve (token, nombre). */
-    fun emparejar(codigo: String, dispositivo: String): Pair<String, String> {
+    /** Canjea el código de un QR de «Conectar un móvil» por el token de app. Devuelve el acceso. */
+    fun emparejar(codigo: String, dispositivo: String): Acceso {
         val c = abrir("/api/v1/emparejar", "POST")
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
@@ -76,7 +81,8 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
             if (c.responseCode == 200) {
                 val tok = j.optString("token", "")
                 if (tok.isBlank()) throw ApiError("Respuesta inesperada del servidor.")
-                return Pair(tok, j.optString("usuario", ""))
+                val u = j.optString("usuario", "")
+                return Acceso(tok, u, j.optString("nombre", u))
             }
             throw ApiError(j.optString("error", "No se pudo emparejar."))
         } catch (e: ApiError) {
@@ -116,6 +122,22 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
         } finally {
             c.disconnect()
         }
+    }
+
+    /** Devuelve (usuario, nombre) de la cuenta de esta ficha. Sirve para saludar con el nombre
+     *  real aunque la app se instalara antes de que se guardara. Es un dato propio, sin fuga. */
+    fun yo(): Pair<String, String> {
+        val c = abrir("/api/v1/yo", "GET")
+        try {
+            val j = JSONObject(leer(c))
+            if (c.responseCode == 200) {
+                val u = j.optString("usuario", "")
+                return Pair(u, j.optString("nombre", u))
+            }
+            throw ApiError(j.optString("error", "error"), c.responseCode)
+        } catch (e: ApiError) { throw e }
+        catch (e: Exception) { throw IOException("sin conexión", e) }
+        finally { c.disconnect() }
     }
 
     /** Cuántas fotos/vídeos hay en la nube de este usuario. */
@@ -175,11 +197,11 @@ class ApiCliente(baseUrl: String, private val token: String?) : NubeSubidas {
         }
     }
 
-    override fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long): IniSubida {
+    override fun subidaIniciar(hash: String, nombre: String, tamano: Long, tomadaMs: Long, origen: String): IniSubida {
         val c = abrir("/api/v1/subida/iniciar", "POST")
         json(c)
         val cuerpo = JSONObject().put("hash", hash).put("nombre", nombre)
-            .put("tamano", tamano).put("tomada_ms", tomadaMs)
+            .put("tamano", tamano).put("tomada_ms", tomadaMs).put("origen", origen)
         return pedir(c, cuerpo.toString().toByteArray()) { _, j ->
             IniSubida(j.optString("estado", "continuar"), j.optString("subida_id", ""), j.optLong("recibido", 0))
         }

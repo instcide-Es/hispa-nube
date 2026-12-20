@@ -7,6 +7,12 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="20dp">
 
+        <TextView android:id="@+id/saludo"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Hola"
+            android:textSize="24sp" android:textColor="#2A4A7F"
+            android:paddingBottom="2dp" />
+
         <TextView
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Copia de seguridad de fotos"

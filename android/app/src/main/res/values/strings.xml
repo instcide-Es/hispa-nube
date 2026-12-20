@@ -6,14 +6,18 @@
     <string name="canal_copia_nombre">Copia de fotos</string>
     <string name="canal_copia_desc">Aviso mientras se copian las fotos a la nube</string>
 
-    <string name="estado_todo_guardado">Todo guardado</string>
-    <string name="estado_copiando">Copiando fotos…</string>
-    <string name="estado_pausa">Copia en pausa</string>
-    <string name="estado_sin_sesion">Falta entrar en tu nube</string>
-    <string name="estado_sin_permiso">Falta dar permiso para ver las fotos</string>
-    <string name="estado_sin_avisos">Falta permitir los avisos</string>
+    <!-- Saludo cálido en la pantalla de inicio. %1$s es el nombre de la persona. -->
+    <string name="saludo">Hola, %1$s</string>
+    <string name="saludo_generico">Hola, me alegro de verte</string>
+
+    <string name="estado_todo_guardado">Todo a salvo en tu nube</string>
+    <string name="estado_copiando">Guardando tus fotos…</string>
+    <string name="estado_pausa">Tu copia está en pausa</string>
+    <string name="estado_sin_sesion">Entra en tu nube para empezar a guardar tus fotos</string>
+    <string name="estado_sin_permiso">Dale permiso para ver tus fotos y así poder guardarlas</string>
+    <string name="estado_sin_avisos">Permite los avisos para que la copia pueda trabajar</string>
     <string name="mensaje_sin_avisos">La copia necesita poder enseñar su aviso mientras trabaja. Pulsa otra vez el botón y permite los avisos de Hispa Nube.</string>
-    <string name="estado_detenida">La copia se ha parado</string>
+    <string name="estado_detenida">Tu copia se ha parado; échale un vistazo</string>
 
     <string name="bateria_aviso">IMPORTANTE para que la copia no se pare</string>
     <string name="bateria_texto">Android apaga las aplicaciones para ahorrar batería. Para que tus fotos se copien SIEMPRE, pulsa el botón de abajo y elige «Permitir».</string>
