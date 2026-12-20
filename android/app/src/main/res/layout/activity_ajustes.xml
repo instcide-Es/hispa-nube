@@ -72,6 +72,9 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Carpetas que se copian" android:textSize="18sp" android:textStyle="bold"
             android:paddingTop="16dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Por defecto se copian todas tus carpetas de fotos y vídeos (Cámara, WhatsApp, Capturas, Descargas…); quita las que no quieras."
+            android:textSize="15sp" android:textColor="#51607A" android:paddingBottom="4dp" />
         <LinearLayout android:id="@+id/carpetas"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:paddingTop="4dp" />

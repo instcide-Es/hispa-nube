@@ -215,6 +215,21 @@ class CopiadorTest {
         assertEquals(2, e.copiadas)
     }
 
+    @Test fun sinNadaQueCopiarTambienSeSaludaALaNube() {
+        pasada(fotos(2))
+        // Todo copiado. La ficha del móvil deja de valer: se avisa ya, no cuando haya foto nueva.
+        nube.alPreguntar = 401
+        val e = pasada(fotos(2))
+        assertTrue(e.detenida)
+        assertTrue(e.mensaje.startsWith("Vuelve a entrar en tu nube"))
+        assertEquals(2, e.copiadas); assertEquals(0, e.pendientes)
+        // Sin red (o con el servidor ocupado) y sin nada que subir, no es un fallo.
+        nube.alPreguntar = 503
+        val e2 = pasada(fotos(2))
+        assertFalse(e2.detenida)
+        assertEquals("Todo guardado", e2.mensaje)
+    }
+
     @Test fun clasificacionDeCodigos() {
         assertEquals(ClaseFallo.SESION, clasificarFallo(401))
         assertEquals(ClaseFallo.SESION, clasificarFallo(403))

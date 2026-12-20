@@ -19,10 +19,15 @@ object Cuenta {
         usuario.trim().lowercase() + "|" + servidor.trim().trimEnd('/').lowercase()
 
     /** Nombre en español para enseñar una carpeta del móvil (lo que se copia no cambia). */
-    fun nombreCarpeta(bruto: String?): String {
+    fun nombreCarpeta(bruto: String?, ruta: String? = null): String {
         val n = (bruto ?: "").trim()
         val l = n.lowercase()
+        val whatsapp = ruta.orEmpty().lowercase().contains("whatsapp")
         return when {
+            // WhatsApp guarda lo que envías en una subcarpeta «Sent» de cada tipo.
+            whatsapp && l == "sent" -> "WhatsApp (enviados)"
+            whatsapp && l.endsWith(" images") -> "WhatsApp (fotos)"
+            whatsapp && l.endsWith(" video") -> "WhatsApp (vídeos)"
             n.isEmpty() || n.all { it.isDigit() || it == '-' } -> "Otras fotos"
             l == "camera" || l == "camara" || l == "cámara" || l == "dcim" -> "Cámara"
             l == "whatsapp images" -> "WhatsApp (fotos)"

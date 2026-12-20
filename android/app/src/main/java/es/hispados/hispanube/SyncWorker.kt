@@ -73,6 +73,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             Result.retry()
         } finally {
             retirarAviso()
+            // Volver a armar el vigía del carrete: la próxima foto nueva lanza otra copia.
+            if (Ajustes.copiaActiva) Programador.vigilar(applicationContext)
         }
     }
 

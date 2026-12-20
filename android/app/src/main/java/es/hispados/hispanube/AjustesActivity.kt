@@ -44,6 +44,7 @@ class AjustesActivity : AppCompatActivity() {
     private lateinit var pBar: ProgressBar
     private lateinit var bQr: Button
     private val checksCarpetas = ArrayList<Pair<String, CheckBox>>()
+    private var checkTodas: CheckBox? = null
 
     // Resultado del escaneo de QR (la cámara y el permiso los gestiona la pantalla de escaneo).
     private val escanearQr =
@@ -124,26 +125,45 @@ class AjustesActivity : AppCompatActivity() {
             return
         }
         lifecycleScope.launch {
-            val carpetas = withContext(Dispatchers.IO) {
-                try { Medios.carpetas(applicationContext) } catch (e: Exception) { emptyList() }
+            val (carpetas, sel) = withContext(Dispatchers.IO) {
+                try {
+                    // Primero la selección: la pone al día si el móvil viene de una versión vieja.
+                    val s = Medios.seleccion(applicationContext)
+                    Pair(Medios.carpetas(applicationContext), s)
+                } catch (e: Exception) { Pair(emptyList<Carpeta>(), emptySet<String>()) }
             }
-            val sel = Ajustes.buckets
+            cont.removeAllViews()
+            checksCarpetas.clear()
+            checkTodas = null
             if (carpetas.isEmpty()) {
                 val t = TextView(this@AjustesActivity)
                 t.text = "No se han encontrado carpetas de fotos."
                 cont.addView(t); return@launch
             }
+            // «Todas» es lo que viene de fábrica: se copian todas las carpetas, también las que
+            // aparezcan después (un WhatsApp recién instalado, por ejemplo).
+            val todas = CheckBox(this@AjustesActivity)
+            todas.text = "Todas mis carpetas (también las nuevas)"
+            todas.textSize = 18f
+            todas.setTypeface(todas.typeface, android.graphics.Typeface.BOLD)
+            todas.isChecked = sel.isEmpty()
+            cont.addView(todas)
             for (c in carpetas) {
                 val cb = CheckBox(this@AjustesActivity)
-                cb.text = Cuenta.nombreCarpeta(c.nombre) + "  (" + c.cuenta + ")"
+                cb.text = Cuenta.nombreCarpeta(c.nombre, c.ruta) + "  (" + c.cuenta + ")"
                 cb.textSize = 18f
-                // Por defecto marcamos la Cámara si aún no hay selección.
-                cb.isChecked = if (sel.isEmpty())
-                    (c.nombre.equals("Camera", true) || c.nombre.equals("Cámara", true))
-                else sel.contains(c.id)
+                cb.isChecked = sel.isEmpty() || sel.contains(c.id)
+                cb.isEnabled = sel.isNotEmpty()
                 cont.addView(cb)
                 checksCarpetas.add(Pair(c.id, cb))
             }
+            todas.setOnCheckedChangeListener { _, marcada ->
+                for ((_, cb) in checksCarpetas) {
+                    if (marcada) cb.isChecked = true
+                    cb.isEnabled = !marcada
+                }
+            }
+            checkTodas = todas
         }
     }
 
@@ -307,18 +327,36 @@ class AjustesActivity : AppCompatActivity() {
     }
 
     private fun guardar() {
+        // Las carpetas primero: si no hay ninguna marcada no se guarda nada y se dice por qué.
+        var carpetasNuevas: Set<String>? = null
+        val todas = checkTodas
+        if (todas != null && checksCarpetas.isNotEmpty()) {
+            val marcadas = checksCarpetas.filter { it.second.isChecked }.map { it.first }.toSet()
+            carpetasNuevas = Carpetas.seleccionAGuardar(todas.isChecked, marcadas)
+            if (carpetasNuevas == null) {
+                Toast.makeText(
+                    this, "Marca al menos una carpeta para copiar, o «Todas mis carpetas».",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        }
         Ajustes.servidorUrl = eUrl.text.toString()
         val cambiaRed = Ajustes.soloWifi != cWifi.isChecked
         Ajustes.soloWifi = cWifi.isChecked
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Ajustes.sincronizarBorrados = cSincBorrados.isChecked
         }
-        if (checksCarpetas.isNotEmpty()) {
-            val sel = checksCarpetas.filter { it.second.isChecked }.map { it.first }.toSet()
-            Ajustes.buckets = sel
+        var cambianCarpetas = false
+        if (carpetasNuevas != null) {
+            cambianCarpetas = Ajustes.buckets != carpetasNuevas
+            Ajustes.buckets = carpetasNuevas
+            Ajustes.carpetasAlDia = true // lo que se guarda aquí ya es una elección hecha con esta versión
         }
         if (Ajustes.copiaActiva) {
             if (cambiaRed) Programador.reprogramar(this) else Programador.programar(this)
+            // Con otras carpetas hay fotos nuevas que copiar: se empieza ya, sin esperar al turno.
+            if (cambianCarpetas) Programador.copiarAhora(this)
         }
         Toast.makeText(this, "Ajustes guardados.", Toast.LENGTH_SHORT).show()
         finish()

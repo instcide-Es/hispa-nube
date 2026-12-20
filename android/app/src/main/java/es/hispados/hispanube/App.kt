@@ -30,6 +30,8 @@ class App : Application() {
                 Ajustes.cuentaRegistro =
                     Cuenta.clave(AlmacenSeguro.usuario(applicationContext), Ajustes.servidorEfectivo)
             }
+            // Sin carpetas elegidas no hay nada que poner al día: vacío ya significa «todas».
+            if (!Ajustes.carpetasAlDia && Ajustes.buckets.isEmpty()) Ajustes.carpetasAlDia = true
             // Si la copia estaba activada y hay sesión, reprogramarla al arrancar la app.
             if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
                 Programador.programar(applicationContext)

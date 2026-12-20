@@ -4,6 +4,7 @@
 package es.hispados.hispanube
 
 import android.content.Context
+import android.provider.MediaStore
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -30,6 +31,30 @@ object Programador {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
             SyncWorker.TRABAJO_PERIODICO, ExistingPeriodicWorkPolicy.UPDATE, req
         )
+        vigilar(ctx)
+    }
+
+    /**
+     * Vigía del carrete: Android avisa en cuanto entra una foto o un vídeo nuevo (una foto hecha,
+     * una recibida por WhatsApp, una captura…) y entonces se lanza una copia, sin esperar al turno
+     * de los 15 minutos. El vigía sirve para UN aviso; cada pasada de copia lo vuelve a armar.
+     * Es una ayuda: si no se puede armar, la copia periódica sigue haciendo su trabajo.
+     */
+    fun vigilar(ctx: Context) {
+        try {
+            val cond = Constraints.Builder()
+                .addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
+                .addContentUriTrigger(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
+                .setTriggerContentUpdateDelay(5, TimeUnit.SECONDS)
+                .setTriggerContentMaxDelay(60, TimeUnit.SECONDS)
+                .build()
+            val req = OneTimeWorkRequestBuilder<VigiaWorker>().setConstraints(cond).build()
+            WorkManager.getInstance(ctx).enqueueUniqueWork(
+                VigiaWorker.TRABAJO, ExistingWorkPolicy.KEEP, req
+            )
+        } catch (t: Throwable) {
+            // sin vigía: queda la copia periódica
+        }
     }
 
     /** Lanza una copia AHORA (cuando el usuario pulsa «Copiar ahora» o al abrir la app). */
@@ -46,6 +71,7 @@ object Programador {
     fun cancelar(ctx: Context) {
         WorkManager.getInstance(ctx).cancelUniqueWork(SyncWorker.TRABAJO_PERIODICO)
         WorkManager.getInstance(ctx).cancelUniqueWork(SyncWorker.TRABAJO_AHORA)
+        WorkManager.getInstance(ctx).cancelUniqueWork(VigiaWorker.TRABAJO)
     }
 
     /**

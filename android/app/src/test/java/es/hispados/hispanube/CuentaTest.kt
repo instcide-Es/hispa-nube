@@ -27,5 +27,9 @@ class CuentaTest {
         assertEquals("Otras fotos", Cuenta.nombreCarpeta("1389444597"))
         assertEquals("Otras fotos", Cuenta.nombreCarpeta(null))
         assertEquals("Viaje a Cambrils", Cuenta.nombreCarpeta("Viaje a Cambrils"))
+        val wa = "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/"
+        assertEquals("WhatsApp (enviados)", Cuenta.nombreCarpeta("Sent", wa + "Sent/"))
+        assertEquals("WhatsApp (fotos)", Cuenta.nombreCarpeta("WhatsApp Business Images", "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images/"))
+        assertEquals("Sent", Cuenta.nombreCarpeta("Sent", "Pictures/Sent/"))
     }
 }

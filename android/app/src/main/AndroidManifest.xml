@@ -27,7 +27,7 @@
     <!-- Pedir que el móvil NO duerma la app (exención del ahorro de batería) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Reprogramar la copia tras reiniciar el móvil -->
+    <!-- Seguir copiando tras reiniciar el móvil -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -70,6 +70,16 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- Al actualizar la app o encender el móvil, la copia sigue sola (sin abrir la app). -->
+        <receiver
+            android:name=".ArranqueReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

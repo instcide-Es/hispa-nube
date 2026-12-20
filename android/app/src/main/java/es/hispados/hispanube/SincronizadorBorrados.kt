@@ -38,7 +38,7 @@ object SincronizadorBorrados {
 
         // Solo las carpetas que se copian: lo de fuera no lo subió la app, así que no estaría
         // «confirmado en la nube» y no se tocaría igualmente; limitarnos a ellas es coherente.
-        val medios = Medios.listar(ctx, Ajustes.buckets)
+        val medios = Medios.listar(ctx, Medios.seleccion(ctx))
         if (medios.isEmpty()) return emptyList()
 
         val base = BaseLocal(ctx)

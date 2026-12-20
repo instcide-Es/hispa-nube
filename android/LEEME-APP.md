@@ -25,7 +25,13 @@ GPL-2.0 o posterior).
 - **Cambio de cuenta seguro**: lo «ya copiado» se apunta por cuenta y nube. Si en el móvil se
   entra con otra persona (o en otra nube), la app vuelve a comprobar todas las fotos con la cuenta
   nueva; los hash ya calculados se aprovechan y solo se sube lo que a esa cuenta le falte.
-- Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
+- **Todas las carpetas, de fábrica**: sin tocar nada se copian todas las carpetas de fotos y
+  vídeos del móvil (Cámara, WhatsApp, Capturas, Descargas…), también las que aparezcan después;
+  la nube las ordena por procedencia. En Ajustes se pueden quitar las que no se quieran. No se
+  copian miniaturas ni carpetas ocultas. **Solo Wi-Fi** opcional.
+- **Copia al momento**: en cuanto entra una foto nueva en el móvil (hecha, recibida o capturada)
+  se lanza una copia, sin esperar al turno de los 15 minutos; y al **actualizar la app** o
+  encender el móvil la copia sigue sola, sin tener que abrirla.
 - **Sincronizar borrados** (opcional, DESACTIVADO de fábrica): si lo activas en Ajustes, cuando
   borres una foto en la **web**, la app te propone quitarla también de **este teléfono** para
   liberar espacio. La foto **se conserva en tu nube** (queda en la papelera): solo se quita la
@@ -70,8 +76,8 @@ El `local.properties` (con `sdk.dir`) y las carpetas `build/` y `.gradle/` **no*
 ## Activar la copia automática (paso a paso)
 
 1. **Ajustes** → escribe la **dirección de tu nube** (te la da el administrador) y pulsa
-   **Entrar** con tu usuario y contraseña. Elige las **carpetas** a copiar (la Cámara viene
-   marcada) y, si quieres, **solo Wi-Fi**. Pulsa **Guardar**.
+   **Entrar** con tu usuario y contraseña. Si quieres, quita **carpetas** (vienen
+   todas) y, si quieres, **solo Wi-Fi**. Pulsa **Guardar**.
 2. En la pantalla principal pulsa **Activar la copia automática** y concede el permiso para ver
    las fotos (y los avisos).
 3. **MUY IMPORTANTE**: pulsa **«Dejar que la copia funcione siempre»** y elige **Permitir**. Sin

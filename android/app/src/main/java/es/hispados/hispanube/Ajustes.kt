@@ -16,6 +16,7 @@ object Ajustes {
     private const val K_COPIA = "copia_activa"
     private const val K_SINC_BORRADOS = "sinc_borrados"
     private const val K_BUCKETS = "buckets"
+    private const val K_CARPETAS_AL_DIA = "carpetas_al_dia"
     private const val K_ULT_COPIADAS = "ult_copiadas"
     private const val K_ULT_PENDIENTES = "ult_pendientes"
     private const val K_ULT_MENSAJE = "ult_mensaje"
@@ -52,10 +53,22 @@ object Ajustes {
         get() = p(ctxGlobal).getBoolean(K_SINC_BORRADOS, false)
         set(v) { p(ctxGlobal).edit().putBoolean(K_SINC_BORRADOS, v).apply() }
 
-    /** Ids de las carpetas (álbumes) del móvil que se copian. Vacío = solo la Cámara (auto). */
+    /**
+     * Ids de las carpetas (álbumes) del móvil que se copian. Vacío = TODAS las carpetas de fotos y
+     * vídeos (Cámara, WhatsApp, Capturas, Descargas…), también las que aparezcan después. Para
+     * leerla hay que pasar por Medios.seleccion(), que la pone al día al actualizar la app.
+     */
     var buckets: Set<String>
-        get() = p(ctxGlobal).getStringSet(K_BUCKETS, emptySet()) ?: emptySet()
-        set(v) { p(ctxGlobal).edit().putStringSet(K_BUCKETS, v).apply() }
+        get() = HashSet(p(ctxGlobal).getStringSet(K_BUCKETS, emptySet()) ?: emptySet())
+        set(v) { p(ctxGlobal).edit().putStringSet(K_BUCKETS, HashSet(v)).apply() }
+
+    /**
+     * La selección guardada ya habla el idioma de ahora (vacío = todas). Falso solo en un móvil
+     * que viene de una versión en la que vacío era «solo la Cámara» y aún no se ha repasado.
+     */
+    var carpetasAlDia: Boolean
+        get() = p(ctxGlobal).getBoolean(K_CARPETAS_AL_DIA, false)
+        set(v) { p(ctxGlobal).edit().putBoolean(K_CARPETAS_AL_DIA, v).apply() }
 
     fun guardarEstado(
         ctx: Context, copiadas: Int, pendientes: Int, mensaje: String,

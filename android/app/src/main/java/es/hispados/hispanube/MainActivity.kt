@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         if (sesion && tienePermisoFotos()) {
             lifecycleScope.launch {
                 val n = withContext(Dispatchers.IO) {
-                    try { Medios.listar(applicationContext, Ajustes.buckets).size } catch (e: Exception) { -1 }
+                    try { Medios.listar(applicationContext, Medios.seleccion(applicationContext)).size } catch (e: Exception) { -1 }
                 }
                 if (n >= 0) {
                     val copiadas = Ajustes.ultCopiadas(applicationContext)

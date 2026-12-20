@@ -127,6 +127,21 @@ class Copiador(
             if (registro.anotarFallo(e, hash, definitivo)) fallidas++
         }
 
+        if (pendientes.isEmpty()) {
+            // Latido: aunque no haya nada que copiar, se saluda a la nube. Así la nube sabe que
+            // la copia de este móvil sigue viva (se ve cuándo pasó por última vez) y, si la ficha
+            // del móvil ya no vale, se avisa ahora y no el día que haya una foto nueva.
+            try {
+                api.tiene(emptyList())
+            } catch (x: ApiError) {
+                if (clasificarFallo(x.codigo) == ClaseFallo.SESION) {
+                    return estado(mensajeSesion(x), true).also(progreso)
+                }
+            } catch (x: IOException) {
+                // sin red y sin nada que subir: no hay nada que reintentar
+            }
+        }
+
         progreso(if (pendientes.isEmpty()) final() else estado("Copiando…"))
 
         // Devuelve un estado si hay que PARAR la pasada; null si se puede seguir.

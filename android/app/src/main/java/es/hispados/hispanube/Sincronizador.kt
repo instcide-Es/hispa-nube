@@ -46,11 +46,13 @@ object Sincronizador {
         val api = ApiCliente(url, token)
         val base = BaseLocal(ctx)
         try {
-            val medios = Medios.listar(ctx, Ajustes.buckets)
+            val medios = Medios.listar(ctx, Medios.seleccion(ctx))
             val porId = medios.associateBy { it.id }
-            // El bucket (carpeta del carrete) viaja como «origen»: así el servidor organiza la
-            // biblioteca por procedencia (Cámara, WhatsApp, Capturas…) sin que la app decida nada.
-            val elementos = medios.map { Elemento(it.id, it.fechaModMs, it.nombre, it.tamano, it.bucketNombre) }
+            // La carpeta del carrete viaja como «origen»: así el servidor organiza la biblioteca
+            // por procedencia (Cámara, WhatsApp, Capturas…) sin que la app decida nada.
+            val elementos = medios.map {
+                Elemento(it.id, it.fechaModMs, it.nombre, it.tamano, Carpetas.origen(it.bucketNombre, it.ruta))
+            }
             return Copiador(api, base, LectorCarrete(ctx, api, porId, parar)).pasada(elementos) { e ->
                 if (parar()) throw CancellationException("copia parada")
                 progreso(e)
