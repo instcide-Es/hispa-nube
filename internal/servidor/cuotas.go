@@ -11,6 +11,7 @@ package servidor
 import (
 	"context"
 
+	"hispanube/internal/agenda"
 	"hispanube/internal/archivos"
 	"hispanube/internal/fotos"
 	"hispanube/internal/usuarios"
@@ -28,11 +29,13 @@ func (s *Servidor) cuotaBytes(u *usuarios.Usuario) int64 {
 	return int64(mb) * 1024 * 1024
 }
 
-// usoTotalBytes suma lo que ocupan las fotos y los archivos de un usuario.
+// usoTotalBytes suma lo que ocupan las fotos, los archivos y la agenda (vCard/iCal) de un usuario.
+// Es un único cupo por persona.
 func (s *Servidor) usoTotalBytes(ctx context.Context, usuarioID int64) int64 {
 	uf, _ := fotos.UsoBytes(ctx, s.bd, usuarioID)
 	ua, _ := archivos.UsoBytes(ctx, s.bd, usuarioID)
-	return uf + ua
+	ug := agenda.BytesDeUsuario(ctx, s.bd, usuarioID) // N-22: la agenda cuenta para la cuota
+	return uf + ua + ug
 }
 
 // bytesSubidasAbiertas suma los tamaños DECLARADOS de las subidas a medias del usuario, para que

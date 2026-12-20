@@ -117,29 +117,29 @@ func (s *Servidor) propsHome(ps propsPedidas, base string, u *usuarios.Usuario, 
 
 func (s *Servidor) propsLibreta(ps propsPedidas, l *agenda.Libreta) (string, []string) {
 	mapa := map[string]string{
-		"resourcetype":                `<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype>`,
-		"displayname":                 `<d:displayname>` + escXML(l.Nombre) + `</d:displayname>`,
-		"getctag":                     `<cs:getctag>` + itoa(int(l.SyncSeq)) + `</cs:getctag>`,
-		"sync-token":                  `<d:sync-token>` + escXML(syncToken(l.SyncSeq)) + `</d:sync-token>`,
-		"supported-report-set":        reportesContactos,
-		"current-user-privilege-set":  privilegios,
-		"addressbook-description":     `<card:addressbook-description>` + escXML(l.Nombre) + `</card:addressbook-description>`,
-		"supported-address-data":      `<card:supported-address-data><card:address-data-type content-type="text/vcard" version="3.0"/><card:address-data-type content-type="text/vcard" version="4.0"/></card:supported-address-data>`,
+		"resourcetype":               `<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype>`,
+		"displayname":                `<d:displayname>` + escXML(l.Nombre) + `</d:displayname>`,
+		"getctag":                    `<cs:getctag>` + itoa(int(l.SyncSeq)) + `</cs:getctag>`,
+		"sync-token":                 `<d:sync-token>` + escXML(syncToken(l.SyncSeq)) + `</d:sync-token>`,
+		"supported-report-set":       reportesContactos,
+		"current-user-privilege-set": privilegios,
+		"addressbook-description":    `<card:addressbook-description>` + escXML(l.Nombre) + `</card:addressbook-description>`,
+		"supported-address-data":     `<card:supported-address-data><card:address-data-type content-type="text/vcard" version="3.0"/><card:address-data-type content-type="text/vcard" version="4.0"/></card:supported-address-data>`,
 	}
 	return emitir(ps, mapa)
 }
 
 func (s *Servidor) propsCalendario(ps propsPedidas, c *agenda.Calendario) (string, []string) {
 	mapa := map[string]string{
-		"resourcetype":                   `<d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>`,
-		"displayname":                    `<d:displayname>` + escXML(c.Nombre) + `</d:displayname>`,
-		"getctag":                        `<cs:getctag>` + itoa(int(c.SyncSeq)) + `</cs:getctag>`,
-		"sync-token":                     `<d:sync-token>` + escXML(syncToken(c.SyncSeq)) + `</d:sync-token>`,
-		"supported-report-set":           reportesCalendario,
-		"current-user-privilege-set":     privilegios,
-		"calendar-color":                 `<ical:calendar-color>` + escXML(c.Color) + `</ical:calendar-color>`,
+		"resourcetype":                     `<d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>`,
+		"displayname":                      `<d:displayname>` + escXML(c.Nombre) + `</d:displayname>`,
+		"getctag":                          `<cs:getctag>` + itoa(int(c.SyncSeq)) + `</cs:getctag>`,
+		"sync-token":                       `<d:sync-token>` + escXML(syncToken(c.SyncSeq)) + `</d:sync-token>`,
+		"supported-report-set":             reportesCalendario,
+		"current-user-privilege-set":       privilegios,
+		"calendar-color":                   `<ical:calendar-color>` + escXML(c.Color) + `</ical:calendar-color>`,
 		"supported-calendar-component-set": `<cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set>`,
-		"calendar-description":           `<cal:calendar-description>` + escXML(c.Nombre) + `</cal:calendar-description>`,
+		"calendar-description":             `<cal:calendar-description>` + escXML(c.Nombre) + `</cal:calendar-description>`,
 	}
 	return emitir(ps, mapa)
 }
@@ -440,9 +440,15 @@ func (s *Servidor) davGet(w http.ResponseWriter, r *http.Request, u *usuarios.Us
 
 func (s *Servidor) davPut(w http.ResponseWriter, r *http.Request, u *usuarios.Usuario, rd rutaDAV) {
 	ctx := r.Context()
-	cuerpo, err := io.ReadAll(io.LimitReader(r.Body, topeObjetoDAV))
+	// Tope de tamaño por objeto (N-22): leemos uno más del tope y, si se pasa, lo rechazamos (no
+	// lo truncamos y guardamos a medias).
+	cuerpo, err := io.ReadAll(io.LimitReader(r.Body, topeObjetoAgenda+1))
 	if err != nil {
 		http.Error(w, "no se pudo leer el cuerpo", http.StatusBadRequest)
+		return
+	}
+	if len(cuerpo) > topeObjetoAgenda {
+		http.Error(w, "el contacto o evento es demasiado grande", http.StatusRequestEntityTooLarge)
 		return
 	}
 	datos := string(cuerpo)
@@ -457,6 +463,12 @@ func (s *Servidor) davPut(w http.ResponseWriter, r *http.Request, u *usuarios.Us
 		existente, _ := agenda.ContactoPorFichero(ctx, s.bd, lib.ID, rd.fichero)
 		if !s.condicionesPut(w, r, existente) {
 			return
+		}
+		// Si es un objeto NUEVO (no una actualización), comprobar el tope de número y la cuota (N-22).
+		if existente == nil || existente.Borrado {
+			if !s.agendaHaySitio(w, ctx, u, len(datos)) {
+				return
+			}
 		}
 		etag, err := agenda.GuardarContacto(ctx, s.bd, lib, rd.fichero, datos)
 		if err != nil {
@@ -474,6 +486,11 @@ func (s *Servidor) davPut(w http.ResponseWriter, r *http.Request, u *usuarios.Us
 		existente, _ := agenda.EventoPorFichero(ctx, s.bd, cal.ID, rd.fichero)
 		if !s.condicionesPut(w, r, existente) {
 			return
+		}
+		if existente == nil || existente.Borrado {
+			if !s.agendaHaySitio(w, ctx, u, len(datos)) {
+				return
+			}
 		}
 		etag, err := agenda.GuardarEvento(ctx, s.bd, cal, rd.fichero, datos)
 		if err != nil {

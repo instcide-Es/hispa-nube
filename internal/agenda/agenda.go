@@ -54,11 +54,11 @@ type Objeto struct {
 	SyncSeq       int64
 	Borrado       bool
 	// Campos de resumen para la vista web.
-	Nombre   string // contacto: FN · evento: SUMMARY
-	Extra1   string // contacto: teléfono · evento: inicio
-	Extra2   string // contacto: correo · evento: fin
-	TodoDia  bool
-	Creado   string
+	Nombre     string // contacto: FN · evento: SUMMARY
+	Extra1     string // contacto: teléfono · evento: inicio
+	Extra2     string // contacto: correo · evento: fin
+	TodoDia    bool
+	Creado     string
 	Modificado string
 }
 
@@ -477,6 +477,25 @@ func ContarEventos(ctx context.Context, bd *sql.DB, calendarioID int64) int {
 	var n int
 	_ = bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM eventos WHERE calendario_id = ? AND borrado = 0`, calendarioID).Scan(&n)
 	return n
+}
+
+// ContarObjetosDeUsuario cuenta los objetos de agenda VIVOS (contactos + eventos) de un usuario,
+// en todas sus colecciones. Sirve para el tope de número por usuario (N-22): como CardDAV/CalDAV
+// deja crear objetos sin límite, hay que frenarlo para que no hinchen la base SQLite.
+func ContarObjetosDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) int {
+	var nc, ne int
+	_ = bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM contactos WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&nc)
+	_ = bd.QueryRowContext(ctx, `SELECT COUNT(*) FROM eventos   WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&ne)
+	return nc + ne
+}
+
+// BytesDeUsuario suma los bytes que ocupan los vCard/iCal vivos de un usuario (para que la agenda
+// cuente también para la cuota de espacio, N-22).
+func BytesDeUsuario(ctx context.Context, bd *sql.DB, usuarioID int64) int64 {
+	var bc, be int64
+	_ = bd.QueryRowContext(ctx, `SELECT COALESCE(SUM(LENGTH(datos)),0) FROM contactos WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&bc)
+	_ = bd.QueryRowContext(ctx, `SELECT COALESCE(SUM(LENGTH(datos)),0) FROM eventos   WHERE usuario_id = ? AND borrado = 0`, usuarioID).Scan(&be)
+	return bc + be
 }
 
 // NuevoUID genera un UID razonable para un objeto creado desde la web.

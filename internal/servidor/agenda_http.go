@@ -7,6 +7,7 @@
 package servidor
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -14,6 +15,24 @@ import (
 	"hispanube/internal/contrasenasapp"
 	"hispanube/internal/usuarios"
 )
+
+// agendaCabeNuevo dice si un objeto NUEVO de agenda (contacto/evento) de «tam» bytes cabe: por
+// debajo del tope de número por usuario y de la cuota de espacio (N-22).
+func (s *Servidor) agendaCabeNuevo(ctx context.Context, u *usuarios.Usuario, tam int) bool {
+	if agenda.ContarObjetosDeUsuario(ctx, s.bd, u.ID) >= maxObjetosAgenda {
+		return false
+	}
+	return !s.cuotaSupera(ctx, u, int64(tam))
+}
+
+// agendaHaySitio es agendaCabeNuevo para las rutas DAV: si no cabe, responde 507 y devuelve false.
+func (s *Servidor) agendaHaySitio(w http.ResponseWriter, ctx context.Context, u *usuarios.Usuario, tam int) bool {
+	if s.agendaCabeNuevo(ctx, u, tam) {
+		return true
+	}
+	http.Error(w, "no hay sitio para más contactos o eventos (límite alcanzado)", http.StatusInsufficientStorage)
+	return false
+}
 
 // --- Helpers de colecciones por defecto ------------------------------------------------------
 
@@ -36,10 +55,10 @@ func (s *Servidor) contactosPaginaHandler(w http.ResponseWriter, r *http.Request
 	lib := s.libretaDe(r, u)
 	cs, _ := agenda.ListarContactos(r.Context(), s.bd, lib.ID)
 	s.render(w, r, "contactos.html", map[string]any{
-		"Titulo":     "Contactos",
-		"Contactos":  cs,
-		"Num":        len(cs),
-		"Mensaje":    r.URL.Query().Get("msg"),
+		"Titulo":    "Contactos",
+		"Contactos": cs,
+		"Num":       len(cs),
+		"Mensaje":   r.URL.Query().Get("msg"),
 	})
 }
 
@@ -62,6 +81,14 @@ func (s *Servidor) contactoNuevoGuardarHandler(w http.ResponseWriter, r *http.Re
 		strings.TrimSpace(r.PostForm.Get("telefono")),
 		strings.TrimSpace(r.PostForm.Get("correo")),
 		strings.TrimSpace(r.PostForm.Get("notas")))
+	if len(datos) > topeObjetoAgenda {
+		http.Error(w, "el contacto es demasiado grande", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if !s.agendaCabeNuevo(r.Context(), u, len(datos)) {
+		http.Error(w, "no hay sitio para más contactos o eventos (límite alcanzado)", http.StatusInsufficientStorage)
+		return
+	}
 	if _, err := agenda.GuardarContacto(r.Context(), s.bd, lib, uid+".vcf", datos); err != nil {
 		s.registro.Error("guardar contacto web", "error", err)
 		http.Error(w, "no se pudo guardar", http.StatusInternalServerError)
@@ -107,6 +134,10 @@ func (s *Servidor) contactoEditarGuardarHandler(w http.ResponseWriter, r *http.R
 		strings.TrimSpace(r.PostForm.Get("telefono")),
 		strings.TrimSpace(r.PostForm.Get("correo")),
 		strings.TrimSpace(r.PostForm.Get("notas")))
+	if len(datos) > topeObjetoAgenda {
+		http.Error(w, "el contacto es demasiado grande", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if _, err := agenda.GuardarContacto(r.Context(), s.bd, lib, o.NombreFichero, datos); err != nil {
 		http.Error(w, "no se pudo guardar", http.StatusInternalServerError)
 		return
@@ -147,8 +178,16 @@ func (s *Servidor) contactosImportarHandler(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	// N-22: respetar el tope de tamaño por objeto (saltar los enormes) y el de número/cuota (parar).
+	base := agenda.ContarObjetosDeUsuario(r.Context(), s.bd, u.ID)
 	var n int
 	for _, v := range agenda.SepararVCards(datos) {
+		if len(v) > topeObjetoAgenda {
+			continue
+		}
+		if base+n >= maxObjetosAgenda || s.cuotaSupera(r.Context(), u, int64(len(v))) {
+			break
+		}
 		if _, err := agenda.ImportarContacto(r.Context(), s.bd, lib, v); err == nil {
 			n++
 		}
@@ -188,6 +227,14 @@ func (s *Servidor) eventoNuevoGuardarHandler(w http.ResponseWriter, r *http.Requ
 		strings.TrimSpace(r.PostForm.Get("inicio")),
 		strings.TrimSpace(r.PostForm.Get("fin")),
 		strings.TrimSpace(r.PostForm.Get("descripcion")))
+	if len(datos) > topeObjetoAgenda {
+		http.Error(w, "el evento es demasiado grande", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if !s.agendaCabeNuevo(r.Context(), u, len(datos)) {
+		http.Error(w, "no hay sitio para más contactos o eventos (límite alcanzado)", http.StatusInsufficientStorage)
+		return
+	}
 	if _, err := agenda.GuardarEvento(r.Context(), s.bd, cal, uid+".ics", datos); err != nil {
 		http.Error(w, "no se pudo guardar", http.StatusInternalServerError)
 		return
@@ -231,6 +278,10 @@ func (s *Servidor) eventoEditarGuardarHandler(w http.ResponseWriter, r *http.Req
 		strings.TrimSpace(r.PostForm.Get("inicio")),
 		strings.TrimSpace(r.PostForm.Get("fin")),
 		strings.TrimSpace(r.PostForm.Get("descripcion")))
+	if len(datos) > topeObjetoAgenda {
+		http.Error(w, "el evento es demasiado grande", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if _, err := agenda.GuardarEvento(r.Context(), s.bd, cal, o.NombreFichero, datos); err != nil {
 		http.Error(w, "no se pudo guardar", http.StatusInternalServerError)
 		return
@@ -271,8 +322,15 @@ func (s *Servidor) calendarioImportarHandler(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	base := agenda.ContarObjetosDeUsuario(r.Context(), s.bd, u.ID)
 	var n int
 	for _, v := range agenda.SepararVEventos(datos) {
+		if len(v) > topeObjetoAgenda {
+			continue
+		}
+		if base+n >= maxObjetosAgenda || s.cuotaSupera(r.Context(), u, int64(len(v))) {
+			break
+		}
 		if _, err := agenda.ImportarEvento(r.Context(), s.bd, cal, v); err == nil {
 			n++
 		}

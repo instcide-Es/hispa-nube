@@ -28,7 +28,10 @@ import (
 	"hispanube/internal/usuarios"
 )
 
-const topeObjetoDAV = 4 << 20 // 4 MiB por vCard/evento (defensa; de sobra)
+// Topes de la agenda (N-22): tamaño por objeto y número de objetos por usuario, para que nadie
+// (ni con una contraseña de aplicación) hinche la base SQLite subiendo vCard/iCal sin fin.
+const topeObjetoAgenda = 256 << 10 // 256 KiB por vCard/evento
+const maxObjetosAgenda = 20000     // contactos + eventos por usuario
 
 // --- Caché de autenticación DAV --------------------------------------------------------------
 
