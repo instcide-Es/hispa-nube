@@ -107,6 +107,16 @@ class BaseLocal(ctx: Context) : SQLiteOpenHelper(ctx, "hispa_local.db", null, 2)
         )
     }
 
+    /**
+     * Se ha entrado con OTRA cuenta (u otra nube): lo «ya copiado» era de la anterior, así que
+     * todo vuelve a estar por comprobar. Los hash calculados se conservan (son del fichero, no de
+     * la cuenta), de modo que la nube nueva contesta enseguida cuáles tiene ya y solo se sube lo
+     * que le falte.
+     */
+    fun olvidarCopiadas() {
+        writableDatabase.execSQL("UPDATE medios SET estado = 'pendiente', fallos = 0, fallo_ms = 0")
+    }
+
     companion object {
         /** Fallos seguidos (no definitivos) de una misma foto antes de dejarla como «no se pudo». */
         const val MAX_FALLOS = 3

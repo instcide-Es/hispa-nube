@@ -21,6 +21,7 @@ object Ajustes {
     private const val K_ULT_FALLIDAS = "ult_fallidas"
     private const val K_ULT_DETENIDA = "ult_detenida"
     private const val K_AVISO_PARADA = "aviso_parada"
+    private const val K_CUENTA_REGISTRO = "cuenta_registro"
 
     private fun p(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -69,6 +70,11 @@ object Ajustes {
     var ultimoAvisoParada: String
         get() = p(ctxGlobal).getString(K_AVISO_PARADA, "") ?: ""
         set(v) { p(ctxGlobal).edit().putString(K_AVISO_PARADA, v).apply() }
+
+    /** De qué cuenta (Cuenta.clave) es el registro local de fotos ya copiadas. Vacío = sin apuntar. */
+    var cuentaRegistro: String
+        get() = p(ctxGlobal).getString(K_CUENTA_REGISTRO, "") ?: ""
+        set(v) { p(ctxGlobal).edit().putString(K_CUENTA_REGISTRO, v).apply() }
 
     fun ultCopiadas(ctx: Context) = p(ctx).getInt(K_ULT_COPIADAS, 0)
     fun ultPendientes(ctx: Context) = p(ctx).getInt(K_ULT_PENDIENTES, 0)

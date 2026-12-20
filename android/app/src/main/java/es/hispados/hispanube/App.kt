@@ -24,6 +24,12 @@ class App : Application() {
                 ).apply { description = getString(R.string.canal_copia_desc) }
                 nm.createNotificationChannel(canal)
             }
+            // Al actualizar desde una versión que no apuntaba de qué cuenta es el registro de lo ya
+            // copiado: es de la cuenta con la que se está dentro ahora mismo (no se olvida nada).
+            if (Ajustes.cuentaRegistro.isBlank() && AlmacenSeguro.haySesion(applicationContext)) {
+                Ajustes.cuentaRegistro =
+                    Cuenta.clave(AlmacenSeguro.usuario(applicationContext), Ajustes.servidorEfectivo)
+            }
             // Si la copia estaba activada y hay sesión, reprogramarla al arrancar la app.
             if (Ajustes.copiaActiva && AlmacenSeguro.haySesion(applicationContext)) {
                 Programador.programar(applicationContext)

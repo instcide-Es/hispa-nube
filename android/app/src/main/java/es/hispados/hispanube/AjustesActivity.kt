@@ -120,7 +120,7 @@ class AjustesActivity : AppCompatActivity() {
             }
             for (c in carpetas) {
                 val cb = CheckBox(this@AjustesActivity)
-                cb.text = c.nombre + "  (" + c.cuenta + ")"
+                cb.text = Cuenta.nombreCarpeta(c.nombre) + "  (" + c.cuenta + ")"
                 cb.textSize = 18f
                 // Por defecto marcamos la Cámara si aún no hay selección.
                 cb.isChecked = if (sel.isEmpty())
@@ -203,6 +203,7 @@ class AjustesActivity : AppCompatActivity() {
                     ApiCliente(url, null).emparejar(codigo, disp)
                 }
                 AlmacenSeguro.guardarToken(applicationContext, acc.token, acc.usuario, acc.nombre)
+                withContext(Dispatchers.IO) { alEntrarConCuenta(acc.usuario) }
                 Toast.makeText(this@AjustesActivity, "¡Listo! Móvil conectado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {
@@ -237,6 +238,7 @@ class AjustesActivity : AppCompatActivity() {
                     ApiCliente(url, null).acceder(usuario, clave, disp)
                 }
                 AlmacenSeguro.guardarToken(applicationContext, acc.token, acc.usuario, acc.nombre)
+                withContext(Dispatchers.IO) { alEntrarConCuenta(acc.usuario) }
                 Toast.makeText(this@AjustesActivity, "¡Listo! Ya has entrado.", Toast.LENGTH_LONG).show()
                 pintarSesion(); pintarCarpetas()
             } catch (e: ApiError) {
@@ -252,6 +254,28 @@ class AjustesActivity : AppCompatActivity() {
                 bEntrar.isEnabled = true
             }
         }
+    }
+
+    /**
+     * Tras entrar: si la cuenta (o la nube) no es la del registro local de «ya copiadas», ese
+     * registro no vale para ella. Se olvida y se ponen a cero los contadores de la pantalla, para
+     * que la copia vuelva a comprobar TODAS las fotos con la cuenta nueva y nunca diga «Todo a
+     * salvo» de algo que estaba en la cuenta de otra persona.
+     */
+    private fun alEntrarConCuenta(usuario: String) {
+        val nueva = Cuenta.clave(usuario, Ajustes.servidorEfectivo)
+        if (Ajustes.cuentaRegistro == nueva) return
+        try {
+            val base = BaseLocal(applicationContext)
+            try { base.olvidarCopiadas() } finally { base.close() }
+        } catch (t: Throwable) {
+            // Si no se puede, la nube sigue rechazando duplicados por su hash; no se rompe nada.
+        }
+        Ajustes.guardarEstado(applicationContext, 0, 0, "")
+        Ajustes.ultimoAvisoParada = ""
+        Ajustes.cuentaRegistro = nueva
+        // Con la copia ya activada (cambio de cuenta por QR sin cerrar sesión), que empiece ya.
+        try { if (Ajustes.copiaActiva) Programador.copiarAhora(applicationContext) } catch (t: Throwable) { }
     }
 
     private fun salir() {

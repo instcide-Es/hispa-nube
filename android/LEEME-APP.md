@@ -22,6 +22,9 @@ GPL-2.0 o posterior).
   admite, por ejemplo), se apunta como «no se pudo», no se reintenta en cada pasada y se sigue con
   el resto. Si la nube está sin espacio o hay que volver a entrar, la copia se para y lo dice (en
   pantalla y con un aviso); si es la red, se reintenta sola más tarde.
+- **Cambio de cuenta seguro**: lo «ya copiado» se apunta por cuenta y nube. Si en el móvil se
+  entra con otra persona (o en otra nube), la app vuelve a comprobar todas las fotos con la cuenta
+  nueva; los hash ya calculados se aprovechan y solo se sube lo que a esa cuenta le falte.
 - Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
 
 ## Compilar

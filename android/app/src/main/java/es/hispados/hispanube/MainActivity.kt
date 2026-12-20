@@ -63,6 +63,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    /** Cuenta para la que se pintó el último mensaje (ver refrescar). */
+    private var cuentaVista = ""
+
     /** Ya se preguntó por los avisos en esta pantalla (para no saltar a Ajustes a la primera). */
     private var avisosPreguntados = false
 
@@ -143,6 +146,11 @@ class MainActivity : AppCompatActivity() {
         }
         tCopiadas.text = "Copiadas: " + Ajustes.ultCopiadas(this)
         tPendientes.text = "Pendientes: " + Ajustes.ultPendientes(this)
+        // Si se ha entrado con otra cuenta, el mensaje que quedara en pantalla era de la anterior.
+        if (Ajustes.cuentaRegistro != cuentaVista) {
+            cuentaVista = Ajustes.cuentaRegistro
+            tMensaje.text = ""
+        }
         val m = Ajustes.ultMensaje(this)
         if (m.isNotBlank()) tMensaje.text = m
 
@@ -177,12 +185,15 @@ class MainActivity : AppCompatActivity() {
                 val t = wi.progress.getInt("total", -1)
                 val msg = wi.progress.getString("mensaje")
                 val f = wi.progress.getInt("fallidas", 0)
-                if (c >= 0 && t >= 0) {
-                    tCopiadas.text = "Copiadas: $c"
-                    tPendientes.text = "Pendientes: " + (t - c - f).coerceAtLeast(0)
-                }
-                if (!msg.isNullOrBlank()) tMensaje.text = msg
                 if (wi.state == WorkInfo.State.RUNNING) {
+                    // El avance solo vale mientras la pasada está en marcha. (Una pasada ya
+                    // terminada conserva su último avance: no hay que volver a pintarlo, y menos
+                    // si después se ha entrado con otra cuenta.)
+                    if (c >= 0 && t >= 0) {
+                        tCopiadas.text = "Copiadas: $c"
+                        tPendientes.text = "Pendientes: " + (t - c - f).coerceAtLeast(0)
+                    }
+                    if (!msg.isNullOrBlank()) tMensaje.text = msg
                     tEstado.text = getString(R.string.estado_copiando)
                 } else {
                     // La pasada ha terminado (o espera red): se enseña cómo ha quedado de verdad
