@@ -75,10 +75,10 @@ func parsearProps(cuerpo []byte) propsPedidas {
 
 // peticionReport describe lo que necesitamos de un REPORT.
 type peticionReport struct {
-	tipo      string   // "sync-collection", "addressbook-multiget", "calendar-multiget", "addressbook-query", "calendar-query"
-	syncToken string   // solo en sync-collection
-	hrefs     []string // solo en multiget
-	quiereDatos bool   // ¿se pide address-data / calendar-data?
+	tipo        string   // "sync-collection", "addressbook-multiget", "calendar-multiget", "addressbook-query", "calendar-query"
+	syncToken   string   // solo en sync-collection
+	hrefs       []string // solo en multiget
+	quiereDatos bool     // ¿se pide address-data / calendar-data?
 }
 
 // parsearReport analiza el cuerpo de un REPORT (tolerante con los espacios de nombres).
