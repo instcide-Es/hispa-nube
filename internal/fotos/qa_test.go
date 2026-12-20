@@ -235,3 +235,66 @@ func TestCorregirHoraDePared(t *testing.T) {
 		t.Errorf("no debe aplicarse dos veces: %s", got)
 	}
 }
+
+// El arreglo de la hora de los vídeos: solo los que tienen guardado lo que daba el criterio
+// antiguo, una sola vez; los ilegibles y los ya correctos no se tocan.
+func TestCorregirHoraVideos(t *testing.T) {
+	bd := bdPrueba(t)
+	ctx := context.Background()
+	video := func(hash, tomada, origenFecha string) int64 {
+		id := meterFoto(t, bd, 1, hash, tomada, origenFecha, "Cámara")
+		if _, err := bd.Exec(`UPDATE fotos SET tipo = 'video' WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	utc := video("utc", "2026-07-14T22:30:00Z", "exif")       // guardado en UTC: se corrige
+	local := video("local", "2026-07-14T22:30:00Z", "exif")   // cámara con hora local: igual con los dos criterios
+	yaBien := video("yabien", "2026-12-20T11:43:05Z", "exif") // lo guardado NO es lo del criterio antiguo
+	roto := video("roto", "2026-07-14T22:30:00Z", "exif")     // no se puede leer
+	archivo := video("archivo", "2026-07-14T22:30:00Z", "archivo")
+	foto := meterFoto(t, bd, 1, "foto", "2026-07-14T22:30:00Z", "exif", "Cámara")
+
+	f := func(s string) time.Time { t, _ := time.Parse(time.RFC3339, s); return t }
+	llamadas := 0
+	leer := func(_ context.Context, ruta, _ string) (time.Time, time.Time, bool) {
+		llamadas++
+		switch ruta {
+		case "/nada/utc":
+			return f("2026-07-14T22:30:00Z"), f("2026-07-15T00:30:00Z"), true
+		case "/nada/local":
+			return f("2026-07-14T22:30:00Z"), f("2026-07-14T22:30:00Z"), true
+		case "/nada/yabien":
+			return f("2026-12-20T10:43:05Z"), f("2026-12-20T11:43:05Z"), true
+		}
+		return time.Time{}, time.Time{}, false
+	}
+	n, sinLeer, err := CorregirHoraVideos(ctx, bd, leer)
+	if err != nil || n != 1 || sinLeer != 1 {
+		t.Fatalf("cambiados=%d sinLeer=%d err=%v", n, sinLeer, err)
+	}
+	if llamadas != 4 {
+		t.Errorf("solo debe leer los vídeos con fecha de metadatos: %d lecturas", llamadas)
+	}
+	lee := func(id int64) string {
+		var s string
+		_ = bd.QueryRow(`SELECT tomada FROM fotos WHERE id = ?`, id).Scan(&s)
+		return s
+	}
+	if got := lee(utc); got != "2026-07-15T00:30:00Z" {
+		t.Errorf("el de UTC: %s", got)
+	}
+	for nombre, id := range map[string]int64{"local": local, "roto": roto, "archivo": archivo, "foto": foto} {
+		if got := lee(id); got != "2026-07-14T22:30:00Z" {
+			t.Errorf("%s no se toca: %s", nombre, got)
+		}
+	}
+	if got := lee(yaBien); got != "2026-12-20T11:43:05Z" {
+		t.Errorf("el que ya estaba bien: %s", got)
+	}
+	// Segunda vez: ni lee ni cambia.
+	llamadas = 0
+	if n, sinLeer, err := CorregirHoraVideos(ctx, bd, leer); err != nil || n != 0 || sinLeer != 0 || llamadas != 0 {
+		t.Fatalf("segunda vez: cambiados=%d sinLeer=%d lecturas=%d err=%v", n, sinLeer, llamadas, err)
+	}
+}

@@ -99,7 +99,7 @@ func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, r
 		return Resultado{}, fmt.Errorf("comprobar duplicado: %w", err)
 	}
 
-	meta := medios.Leer(ctx, rutaTemporal, tipo)
+	meta := medios.LeerNombrado(ctx, rutaTemporal, tipo, nombreOriginal)
 	tomada := meta.Tomada
 	tomadaOrigen := meta.TomadaOrigen
 	if tomada.IsZero() {
