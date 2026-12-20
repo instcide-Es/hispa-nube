@@ -391,6 +391,8 @@ a { color: var(--azul-oscuro); }
   justify-content: center;
   padding: 10px;
   overflow: hidden;
+  touch-action: none;   /* el pellizco y el arrastre los gestiona el visor (zoom/pan), no el navegador */
+  user-select: none;
 }
 .visor-medio img, .visor-medio video {
   max-width: 100%;

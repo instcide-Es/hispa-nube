@@ -46,11 +46,52 @@
     let idx = -1;
     let abiertoHist = false; // hemos metido un estado en el historial (para el botón Atrás)
 
+    // --- Zoom del visor -----------------------------------------------------------------------
+    // Pensado para fotos: rueda del ratón o pellizco para acercar (1x a 5x), arrastrar para
+    // moverse cuando está ampliada, y doble clic/toque para acercar o volver. Al cambiar de foto
+    // o cerrar, el zoom vuelve siempre a 1x. A 1x los gestos no estorban al visor de siempre.
+    const ESC_MAX = 5;
+    let escala = 1, tx = 0, ty = 0;
+    const acotar = (v, a, b) => Math.max(a, Math.min(b, v));
+    function medioActual() { return medio.firstElementChild; }
+    function limitarPan() {
+      const el = medioActual();
+      if (!el || escala <= 1) { tx = 0; ty = 0; return; }
+      const r = medio.getBoundingClientRect();
+      const maxX = Math.max(0, (el.offsetWidth * escala - r.width) / 2);
+      const maxY = Math.max(0, (el.offsetHeight * escala - r.height) / 2);
+      tx = acotar(tx, -maxX, maxX); ty = acotar(ty, -maxY, maxY);
+    }
+    function aplicarZoom() {
+      const el = medioActual();
+      if (!el) return;
+      el.style.transformOrigin = "center center";
+      el.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + escala + ")";
+      el.style.cursor = escala > 1 ? "grab" : "";
+    }
+    function reiniciarZoom() { escala = 1; tx = 0; ty = 0; aplicarZoom(); }
+    // Acerca/aleja por «factor» manteniendo bajo el puntero (cx,cy) el punto de la foto que había.
+    function zoomEn(factor, cx, cy) {
+      const r = medio.getBoundingClientRect();
+      const ccx = r.left + r.width / 2, ccy = r.top + r.height / 2;
+      const s2 = acotar(escala * factor, 1, ESC_MAX);
+      const f = s2 / escala;
+      tx = (cx - ccx) - ((cx - ccx) - tx) * f;
+      ty = (cy - ccy) - ((cy - ccy) - ty) * f;
+      escala = s2;
+      limitarPan(); aplicarZoom();
+    }
+    function alternarZoom(cx, cy) {
+      if (escala > 1) reiniciarZoom();
+      else zoomEn(2.5, cx, cy);
+    }
+
     function pintar() {
       const items = obtenerItems();
       if (idx < 0 || idx >= items.length) return;
       const it = items[idx];
       medio.innerHTML = "";
+      escala = 1; tx = 0; ty = 0; // cada foto empieza a 1x
       if (it.tipo === "video") {
         const v = document.createElement("video");
         v.controls = true; v.src = U("/original/" + it.id); v.autoplay = true;
@@ -63,7 +104,11 @@
         img.onerror = () => { if (!img.dataset.respaldo) { img.dataset.respaldo = "1"; img.src = U("/original/" + it.id); } };
         medio.appendChild(img);
       }
-      fecha.textContent = it.tomada ? fechaHoraBonita(it.tomada) : "";
+      aplicarZoom();
+      // Posición «N de M» (cuando hay más de una) y la fecha, para no perderse al pasar fotos.
+      const pos = items.length > 1 ? (idx + 1) + " de " + items.length : "";
+      const f = it.tomada ? fechaHoraBonita(it.tomada) : "";
+      fecha.textContent = pos && f ? pos + "  ·  " + f : (pos || f);
       descargar.href = U("/descargar/" + it.id);
     }
 
@@ -72,6 +117,7 @@
       visor.hidden = true;
       document.body.style.overflow = "";
       medio.innerHTML = "";
+      reiniciarZoom();
       window.removeEventListener("popstate", alAtras);
       abiertoHist = false;
     }
@@ -105,6 +151,74 @@
     // Tocar el fondo (el propio visor o la zona oscura alrededor de la foto) cierra.
     visor.addEventListener("click", (e) => { if (e.target === visor) cerrar(); });
     medio.addEventListener("click", (e) => { if (e.target === medio) cerrar(); });
+
+    // --- Gestos de zoom en el visor -----------------------------------------------------------
+    // Ratón: rueda para acercar/alejar (centrado en el cursor) y doble clic para acercar/volver.
+    medio.addEventListener("wheel", (e) => {
+      if (visor.hidden) return;
+      e.preventDefault();
+      zoomEn(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.clientX, e.clientY);
+    }, { passive: false });
+    medio.addEventListener("dblclick", (e) => { e.preventDefault(); alternarZoom(e.clientX, e.clientY); });
+    // Ratón: arrastrar para desplazarse cuando está ampliada.
+    let ratonArrastra = false, rx = 0, ry = 0;
+    medio.addEventListener("mousedown", (e) => {
+      if (escala <= 1) return;
+      ratonArrastra = true; rx = e.clientX; ry = e.clientY; e.preventDefault();
+      const el = medioActual(); if (el) el.style.cursor = "grabbing";
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!ratonArrastra) return;
+      tx += e.clientX - rx; ty += e.clientY - ry; rx = e.clientX; ry = e.clientY;
+      limitarPan(); aplicarZoom();
+    });
+    window.addEventListener("mouseup", () => {
+      if (!ratonArrastra) return;
+      ratonArrastra = false; const el = medioActual(); if (el) el.style.cursor = "grab";
+    });
+
+    // Táctil: pellizco para acercar/alejar, arrastre de un dedo para desplazarse (ampliada) y
+    // doble toque para acercar/volver. A 1x no interceptamos nada (el visor funciona igual).
+    let distPrev = 0, pinchando = false, tocLastX = 0, tocLastY = 0, unDedo = false;
+    let ultTap = 0, tapX = 0, tapY = 0, movioTap = false;
+    const dist2 = (t) => {
+      const dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+      return Math.hypot(dx, dy);
+    };
+    medio.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        pinchando = true; distPrev = dist2(e.touches); e.preventDefault();
+      } else if (e.touches.length === 1) {
+        unDedo = true; movioTap = false;
+        tocLastX = e.touches[0].clientX; tocLastY = e.touches[0].clientY;
+      }
+    }, { passive: false });
+    medio.addEventListener("touchmove", (e) => {
+      if (pinchando && e.touches.length === 2) {
+        const d = dist2(e.touches);
+        const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        if (distPrev > 0) zoomEn(d / distPrev, mx, my);
+        distPrev = d; movioTap = true; e.preventDefault();
+      } else if (unDedo && escala > 1 && e.touches.length === 1) {
+        tx += e.touches[0].clientX - tocLastX; ty += e.touches[0].clientY - tocLastY;
+        tocLastX = e.touches[0].clientX; tocLastY = e.touches[0].clientY;
+        movioTap = true; limitarPan(); aplicarZoom(); e.preventDefault();
+      }
+    }, { passive: false });
+    medio.addEventListener("touchend", (e) => {
+      if (pinchando && e.touches.length < 2) { pinchando = false; if (escala <= 1) reiniciarZoom(); }
+      if (unDedo && e.touches.length === 0) {
+        unDedo = false;
+        if (!movioTap) { // ha sido un toque limpio: ¿doble toque?
+          const ahora = Date.now();
+          if (ahora - ultTap < 300 && Math.abs(tapX - tocLastX) < 40 && Math.abs(tapY - tocLastY) < 40) {
+            e.preventDefault(); alternarZoom(tocLastX, tocLastY); ultTap = 0;
+          } else { ultTap = ahora; tapX = tocLastX; tapY = tocLastY; }
+        }
+      }
+    }, { passive: false });
+
     document.addEventListener("keydown", (e) => {
       if (visor.hidden) return;
       if (e.key === "Escape") cerrar();
@@ -125,15 +239,18 @@
     };
     const btnBorrar = document.getElementById("visor-borrar");
     if (btnBorrar) btnBorrar.onclick = async () => {
-      const it = obtenerItems()[idx]; if (!it) return;
+      const items = obtenerItems();
+      const it = items[idx]; if (!it) return;
       if (!confirm("¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».")) return;
       try {
         await api(U("/foto/" + it.id + "/borrar"), { method: "POST" });
         const celda = document.querySelector('.celda[data-id="' + it.id + '"]');
         if (celda) celda.remove();
-        const arr = obtenerItems(); const i = arr.indexOf(it); if (i >= 0) arr.splice(i, 1);
-        cerrar();
+        items.splice(idx, 1);
         avisar("Foto enviada a la papelera");
+        if (items.length === 0) { cerrar(); return; }      // era la última: volver a la galería
+        if (idx >= items.length) idx = items.length - 1;    // era el final: mostrar la anterior
+        pintar();                                           // si no, se ve la SIGUIENTE (mismo idx)
       } catch (e) { alert("No se pudo borrar"); }
     };
     return { abrir, idActual: () => { const it = obtenerItems()[idx]; return it ? it.id : 0; } };
