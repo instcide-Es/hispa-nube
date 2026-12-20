@@ -1,10 +1,10 @@
 {{template "cabeza" .}}
 {{template "barra" .}}
-<main class="contenido" data-pagina="fotos">
+<main class="contenido" data-pagina="fotos" data-total="{{.NumFotos}}">
   <div class="titulo-pagina">
-    {{if .Usuario}}<p class="saludo">Hola, <strong>{{.Usuario}}</strong></p>{{end}}
+    <p class="saludo">{{if .NombreSaludo}}Hola, <strong>{{.NombreSaludo}}</strong>{{else}}¡Hola! Qué bien verte por aquí{{end}}</p>
     <h1>Tus fotos</h1>
-    <p class="sub" id="recuento">{{if .NumFotos}}{{.NumFotos}} recuerdos guardados{{else}}Aquí irán apareciendo tus fotos{{end}}</p>
+    <p class="sub" id="recuento">{{if eq .NumFotos 1}}1 recuerdo guardado{{else if .NumFotos}}{{.NumFotos}} recuerdos guardados{{else}}Aquí irán apareciendo tus fotos{{end}}</p>
   </div>
 
   {{if .SaludoApp}}<p class="aviso-suave" role="status">📱 Has entrado como <strong>{{.SaludoApp}}</strong> desde la app.

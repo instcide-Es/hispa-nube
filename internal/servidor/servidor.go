@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"hispanube/internal/ajustes"
 	"hispanube/internal/avisos"
@@ -37,7 +39,7 @@ import (
 
 // Version del servidor. Fase 5a (pulido): papelera de fotos, buscar, favoritos, fotos «puede que
 // repetidas» por huella perceptual, versiones de ficheros, recuerdos, 2FA opcional y avisos.
-const Version = "0.8.0"
+const Version = "0.8.1"
 
 const (
 	cookieSesion = "nube_sesion"
@@ -96,6 +98,9 @@ type pendiente2FA struct {
 
 // funcionesPlantilla son ayudantes disponibles en las plantillas (formato de fechas en español).
 var funcionesPlantilla = template.FuncMap{
+	// fechahora pinta en español y en la hora de casa una fecha guardada como texto en la base
+	// («2026-12-20T11:47:46Z» → «20 de diciembre de 2026, 12:47»). Si no la entiende, la deja igual.
+	"fechahora": fechaHoraDeTexto,
 	"fecha": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -239,9 +244,9 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("GET /conectar-movil/qr", s.conIdentidad(s.conectarMovilQrHandler))
 	mux.Handle("GET /fotos", s.conAuth(s.fotosPaginaHandler))
 	mux.Handle("GET /api/fotos", s.conAuth(s.apiFotosHandler))
-	mux.Handle("GET /api/fotos/ids", s.conAuth(s.apiFotosIDsHandler))      // ids para «Seleccionar todo»
+	mux.Handle("GET /api/fotos/ids", s.conAuth(s.apiFotosIDsHandler))        // ids para «Seleccionar todo»
 	mux.Handle("POST /api/fotos/borrar", s.conAuth(s.apiFotosBorrarHandler)) // borrado en bloque a la papelera
-	mux.Handle("GET /origenes", s.conAuth(s.origenesPaginaHandler))   // colecciones por procedencia
+	mux.Handle("GET /origenes", s.conAuth(s.origenesPaginaHandler))          // colecciones por procedencia
 	mux.Handle("GET /api/origenes", s.conAuth(s.apiOrigenesHandler))
 	mux.Handle("GET /origen", s.conAuth(s.origenPaginaHandler)) // una colección (?o=nombre)
 	mux.Handle("GET /subir", s.conAuth(s.subirPaginaHandler))
@@ -418,7 +423,7 @@ func (s *Servidor) Manejador() http.Handler {
 	mux.Handle("POST /seguridad/sesiones/{id}/cerrar", s.conIdentidad(s.cerrarUnaSesionHandler))      // N-12
 	mux.Handle("POST /seguridad/tokens/{id}/revocar", s.conIdentidad(s.revocarTokenAppHandler))       // N-12
 
-	return s.conCabecerasSeguridad(s.conRegistro(s.conCSRF(mux)))
+	return s.conCabecerasSeguridad(s.conRegistro(s.conPaginaAmable(s.conCSRF(mux))))
 }
 
 // rutaPermitidaSin2FA son las rutas que una cuenta a la que se le exige el 2FA puede usar ANTES de
@@ -496,7 +501,7 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, ses := s.sesionActual(r)
 		if u == nil {
-			if esPagina(r.URL.Path) {
+			if esPagina(r.URL.Path) || esNavegacion(r) {
 				http.Redirect(w, r, s.prefijo(r)+"/acceder", http.StatusSeeOther)
 				return
 			}
@@ -506,7 +511,7 @@ func (s *Servidor) conAuth(h http.HandlerFunc) http.Handler {
 		// Si el administrador EXIGE el segundo factor y esta cuenta aún no lo tiene, no puede usar
 		// nada hasta activarlo: se la manda a «Seguridad» (salvo las rutas que necesita para eso).
 		if !u.TotpActivo && !rutaPermitidaSin2FA(r.URL.Path) && ajustes.Bool(r.Context(), s.bd, ajustes.Exigir2FA) {
-			if esPagina(r.URL.Path) {
+			if esPagina(r.URL.Path) || esNavegacion(r) {
 				http.Redirect(w, r, s.prefijo(r)+"/seguridad?exigir=1", http.StatusSeeOther)
 				return
 			}
@@ -639,7 +644,14 @@ func (s *Servidor) datosBase(r *http.Request) map[string]any {
 		"CSRF":    csrfActual(r),
 	}
 	if u := usuarioActual(r); u != nil {
+		// En la barra, el nombre; si la cuenta no tiene nombre puesto, su nombre de acceso (nunca un
+		// hueco). Para el «Hola, …» solo vale un nombre de verdad, con la inicial en mayúscula
+		// («carlos» → «Carlos»); sin nombre, la página saluda de forma genérica.
 		d["Usuario"] = u.Nombre
+		if strings.TrimSpace(u.Nombre) == "" {
+			d["Usuario"] = u.Usuario
+		}
+		d["NombreSaludo"] = nombreParaSaludo(u.Nombre)
 		d["EsAdmin"] = u.EsAdmin
 		d["Avisos"] = avisos.SinLeer(r.Context(), s.bd, u.ID)
 	}
@@ -726,13 +738,100 @@ func esPagina(ruta string) bool {
 		"/compartido", "/compartido-conmigo", "/admin/compartido",
 		"/archivos", "/papelera", "/papelera-fotos", "/favoritos", "/buscar",
 		"/recuerdos", "/repetidas", "/avisos", "/seguridad",
-		"/contactos", "/calendario":
+		"/contactos", "/calendario", "/origenes", "/origen":
 		return true
 	}
 	return strings.HasPrefix(ruta, "/album/") || strings.HasPrefix(ruta, "/foto/") ||
 		strings.HasPrefix(ruta, "/compartido/album/") || strings.HasPrefix(ruta, "/compartido/carpeta/") ||
 		strings.HasPrefix(ruta, "/archivos/") ||
 		strings.HasPrefix(ruta, "/contactos/") || strings.HasPrefix(ruta, "/calendario/")
+}
+
+// nombreParaSaludo deja el nombre listo para el «Hola, …»: recortado y con la inicial en mayúscula.
+// Devuelve "" si no hay nombre (entonces se saluda sin nombre).
+func nombreParaSaludo(nombre string) string {
+	nombre = strings.TrimSpace(nombre)
+	if nombre == "" {
+		return ""
+	}
+	r, tam := utf8.DecodeRuneInString(nombre)
+	return string(unicode.ToUpper(r)) + nombre[tam:]
+}
+
+// esNavegacion dice si la petición es alguien ABRIENDO una página en el navegador (GET que acepta
+// HTML), y no una llamada de la interfaz (fetch), una imagen o la app. Sirve para contestar con
+// una página (o mandar a «Entrar») en vez de con un JSON o un texto seco.
+func esNavegacion(r *http.Request) bool {
+	return r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// fechaHoraDeTexto: ver la función de plantilla «fechahora».
+func fechaHoraDeTexto(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	for _, formato := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(formato, s); err == nil {
+			return fechaBonita(t.Local())
+		}
+	}
+	return s
+}
+
+// conPaginaAmable cambia el «404 page not found» / «Method Not Allowed» en inglés y a secas que
+// pone Go por una página en español con un botón para volver. Solo actúa cuando alguien está
+// abriendo una página (esNavegacion) y la respuesta es un 404/405 de texto plano; la API, las
+// imágenes, CardDAV/CalDAV y las páginas públicas (que ya traen la suya) no se tocan.
+func (s *Servidor) conPaginaAmable(siguiente http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !esNavegacion(r) || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/dav/") {
+			siguiente.ServeHTTP(w, r)
+			return
+		}
+		siguiente.ServeHTTP(&respuestaAmable{ResponseWriter: w, s: s, r: r}, r)
+	})
+}
+
+type respuestaAmable struct {
+	http.ResponseWriter
+	s            *Servidor
+	r            *http.Request
+	cabecera     bool
+	interceptada bool
+}
+
+func (a *respuestaAmable) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
+func (a *respuestaAmable) WriteHeader(codigo int) {
+	if a.cabecera {
+		return
+	}
+	a.cabecera = true
+	h := a.Header()
+	if (codigo == http.StatusNotFound || codigo == http.StatusMethodNotAllowed) &&
+		strings.HasPrefix(h.Get("Content-Type"), "text/plain") {
+		a.interceptada = true
+		h.Del("Content-Length")
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		a.ResponseWriter.WriteHeader(codigo)
+		_ = a.s.plantillas.ExecuteTemplate(a.ResponseWriter, "no_encontrada.html", map[string]any{
+			"Titulo": "Página no encontrada", "Prefijo": a.s.prefijo(a.r), "CSRF": "",
+		})
+		return
+	}
+	a.ResponseWriter.WriteHeader(codigo)
+}
+
+func (a *respuestaAmable) Write(b []byte) (int, error) {
+	if !a.cabecera {
+		a.WriteHeader(http.StatusOK)
+	}
+	if a.interceptada {
+		return len(b), nil // el texto seco original se descarta: ya va la página amable
+	}
+	return a.ResponseWriter.Write(b)
 }
 
 func esHTTPS(r *http.Request) bool {

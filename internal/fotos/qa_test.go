@@ -1,0 +1,159 @@
+// Hispa Nube — la nube propia de la familia Hispa (software libre).
+// Copyright (C) 2026 Carlos Sanz y contribuidores. GPL-2.0 o posterior.
+
+package fotos
+
+import (
+	"context"
+	"database/sql"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"hispanube/internal/basedatos"
+)
+
+func bdPrueba(t *testing.T) *sql.DB {
+	t.Helper()
+	bd, err := basedatos.Abrir(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { bd.Close() })
+	if err := basedatos.Migrar(context.Background(), bd, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"ana", "luis"} {
+		if _, err := bd.Exec(`INSERT INTO usuarios (usuario, nombre, hash_contrasena) VALUES (?, ?, 'x')`, u, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bd
+}
+
+func meterFoto(t *testing.T, bd *sql.DB, usuario int64, hash, tomada, tomadaOrigen, origen string) int64 {
+	t.Helper()
+	res, err := bd.Exec(`INSERT INTO fotos (usuario_id, hash, nombre_original, ruta, tipo, mime, tamano,
+		ancho, alto, orientacion, tomada, tomada_origen, duracion_s, origen, mini_estado)
+		VALUES (?,?,?,?, 'foto','image/jpeg',1, 1,1,1, ?,?,0,?, 'hecha')`,
+		usuario, hash, hash+".jpg", "/nada/"+hash, tomada, tomadaOrigen, origen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	return id
+}
+
+// La primera página dice el TOTAL de la vista (con y sin filtro de origen) y cada foto dice si es
+// favorita; las páginas siguientes no recalculan el total.
+func TestLineaTotalYFavorita(t *testing.T) {
+	bd := bdPrueba(t)
+	ctx := context.Background()
+	var ids []int64
+	for i := 0; i < 5; i++ {
+		origen := "Cámara"
+		if i >= 3 {
+			origen = "WhatsApp"
+		}
+		ids = append(ids, meterFoto(t, bd, 1, string(rune('a'+i)), time.Date(2026, 1, 1+i, 10, 0, 0, 0, time.UTC).Format(time.RFC3339), "exif", origen))
+	}
+	meterFoto(t, bd, 2, "ajena", "2026-01-01T10:00:00Z", "exif", "Cámara")
+	if _, err := AlternarFavorito(ctx, bd, ids[4], 1); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Linea(ctx, bd, 1, "", 2, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Total != 5 || len(p.Fotos) != 2 || !p.HayMas {
+		t.Fatalf("primera página: total=%d fotos=%d hayMas=%v", p.Total, len(p.Fotos), p.HayMas)
+	}
+	if !p.Fotos[0].Favorita || p.Fotos[1].Favorita {
+		t.Fatalf("favorita mal: %+v", p.Fotos)
+	}
+	p2, err := Linea(ctx, bd, 1, p.Cursor, 2, "")
+	if err != nil || p2.Total != 0 || len(p2.Fotos) != 2 {
+		t.Fatalf("segunda página: %+v %v", p2, err)
+	}
+	po, err := Linea(ctx, bd, 1, "", 10, "WhatsApp")
+	if err != nil || po.Total != 2 || len(po.Fotos) != 2 {
+		t.Fatalf("por origen: %+v %v", po, err)
+	}
+}
+
+// Borrar en bloque: solo las del usuario, a la papelera (no se destruye nada) y recuperables.
+func TestBorrarVarios(t *testing.T) {
+	bd := bdPrueba(t)
+	ctx := context.Background()
+	var mias []int64
+	for i := 0; i < 900; i++ { // más de dos tandas de 400
+		mias = append(mias, meterFoto(t, bd, 1, "h"+itoaFotos(i), "2026-01-01T10:00:00Z", "exif", "Cámara"))
+	}
+	ajena := meterFoto(t, bd, 2, "ajena", "2026-01-01T10:00:00Z", "exif", "Cámara")
+	n, err := BorrarVarios(ctx, bd, append(append([]int64{}, mias[:850]...), ajena, 999999), 1)
+	if err != nil || n != 850 {
+		t.Fatalf("borradas=%d err=%v", n, err)
+	}
+	if c, _ := Contar(ctx, bd, 1); c != 50 {
+		t.Fatalf("quedan %d activas, esperaba 50", c)
+	}
+	if c, _ := Contar(ctx, bd, 2); c != 1 {
+		t.Fatalf("la foto ajena no debía tocarse")
+	}
+	var filas int
+	_ = bd.QueryRow(`SELECT COUNT(*) FROM fotos WHERE usuario_id = 1`).Scan(&filas)
+	if filas != 900 {
+		t.Fatalf("no se debe destruir ninguna fila: hay %d", filas)
+	}
+	if err := Restaurar(ctx, bd, mias[0], 1); err != nil {
+		t.Fatalf("no se pudo restaurar: %v", err)
+	}
+	// Repetir no vuelve a contar las ya borradas.
+	if n, _ := BorrarVarios(ctx, bd, mias[1:850], 1); n != 0 {
+		t.Fatalf("segunda vez borradas=%d", n)
+	}
+}
+
+// El arreglo de la hora de pared: toca solo las de fecha «archivo», una sola vez, con el horario de
+// verano e invierno de casa.
+func TestCorregirHoraDePared(t *testing.T) {
+	madrid, err := time.LoadLocation("Europe/Madrid")
+	if err != nil {
+		t.Skip("sin base de zonas horarias")
+	}
+	antes := time.Local
+	time.Local = madrid
+	t.Cleanup(func() { time.Local = antes })
+
+	bd := bdPrueba(t)
+	ctx := context.Background()
+	invierno := meterFoto(t, bd, 1, "inv", "2026-12-20T11:43:00Z", "archivo", "WhatsApp")
+	verano := meterFoto(t, bd, 1, "ver", "2026-07-14T22:30:00Z", "archivo", "WhatsApp")
+	exif := meterFoto(t, bd, 1, "exif", "2026-07-14T22:30:00Z", "exif", "Cámara")
+	n, err := CorregirHoraDePared(ctx, bd)
+	if err != nil || n != 2 {
+		t.Fatalf("cambiadas=%d err=%v", n, err)
+	}
+	lee := func(id int64) string {
+		var s string
+		_ = bd.QueryRow(`SELECT tomada FROM fotos WHERE id = ?`, id).Scan(&s)
+		return s
+	}
+	if got := lee(invierno); got != "2026-12-20T12:43:00Z" {
+		t.Errorf("invierno: %s", got)
+	}
+	if got := lee(verano); got != "2026-07-15T00:30:00Z" { // pasa al día siguiente, que es el suyo
+		t.Errorf("verano: %s", got)
+	}
+	if got := lee(exif); got != "2026-07-14T22:30:00Z" {
+		t.Errorf("la EXIF no se toca: %s", got)
+	}
+	if n, err := CorregirHoraDePared(ctx, bd); err != nil || n != 0 {
+		t.Fatalf("segunda vez: cambiadas=%d err=%v", n, err)
+	}
+	if got := lee(invierno); got != "2026-12-20T12:43:00Z" {
+		t.Errorf("no debe aplicarse dos veces: %s", got)
+	}
+}

@@ -36,9 +36,16 @@
   // ---------------------------------------------------------------------------------------
   // Visor a pantalla completa (compartido por «fotos» y «album»).
   // ---------------------------------------------------------------------------------------
-  function crearVisor(obtenerItems) {
+  // «op» (opcional) lo pone la página que lo usa:
+  //   total()      cuántas fotos hay en TODA la vista (no solo las ya cargadas), para el «N de M»
+  //   hayMas()     si quedan páginas por cargar;  cargarMas()  las pide (devuelve una promesa)
+  //   alBorrar(it) aviso de que esa foto se ha ido a la papelera (para cuadrar contadores)
+  function crearVisor(obtenerItems, op) {
+    op = op || {};
     const visor = document.getElementById("visor");
     if (!visor) return null;
+    const btnAnt = document.getElementById("visor-ant");
+    const btnSig = document.getElementById("visor-sig");
     const medio = document.getElementById("visor-medio");
     const fecha = document.getElementById("visor-fecha");
     const descargar = document.getElementById("visor-descargar");
@@ -106,10 +113,27 @@
       }
       aplicarZoom();
       // Posición «N de M» (cuando hay más de una) y la fecha, para no perderse al pasar fotos.
-      const pos = items.length > 1 ? (idx + 1) + " de " + items.length : "";
+      // M es el total de la vista, aunque todavía no se hayan cargado todas las páginas.
+      const total = Math.max(items.length, op.total ? op.total() : 0);
+      const pos = total > 1 ? (idx + 1) + " de " + total : "";
       const f = it.tomada ? fechaHoraBonita(it.tomada) : "";
       fecha.textContent = pos && f ? pos + "  ·  " + f : (pos || f);
       descargar.href = U("/descargar/" + it.id);
+      // El botón de favorito dice cómo está ESTA foto (antes se quedaba con lo de la anterior).
+      pintarFavorito(it);
+      // Las flechas solo salen si hay hacia dónde ir (en la primera no hay «anterior»…).
+      const quedan = idx < items.length - 1 || (op.hayMas && op.hayMas());
+      if (btnAnt) btnAnt.hidden = idx <= 0;
+      if (btnSig) btnSig.hidden = !quedan;
+      // Cerca del final de lo cargado: ir pidiendo la página siguiente para no cortar el paseo.
+      if (op.cargarMas && idx >= items.length - 4 && op.hayMas && op.hayMas()) op.cargarMas();
+    }
+    function pintarFavorito(it) {
+      const b = document.getElementById("visor-favorito");
+      if (!b) return;
+      b.textContent = it.favorita ? "⭐ Favorita" : "☆ Favorito";
+      b.setAttribute("aria-pressed", it.favorita ? "true" : "false");
+      b.title = it.favorita ? "Quitar de favoritos" : "Marcar como favorita";
     }
 
     // Cierre de verdad: oculta el visor y limpia (sin tocar el historial).
@@ -139,18 +163,29 @@
       // Añadir una entrada al historial para que «Atrás» cierre el visor.
       try { history.pushState({ visorHN: true }, ""); abiertoHist = true; window.addEventListener("popstate", alAtras); } catch (e) {}
     }
-    function mover(d) {
+    let esperandoMas = false;
+    async function mover(d) {
       const items = obtenerItems();
       const n = idx + d;
-      if (n >= 0 && n < items.length) { idx = n; pintar(); }
+      if (n >= 0 && n < items.length) { idx = n; pintar(); return; }
+      // Al final de lo cargado pero quedan más: se pide la página siguiente y se sigue.
+      if (d > 0 && op.cargarMas && op.hayMas && op.hayMas() && !esperandoMas) {
+        esperandoMas = true;
+        try { await op.cargarMas(); } catch (e) {}
+        esperandoMas = false;
+        if (!visor.hidden && idx + 1 < obtenerItems().length) { idx++; pintar(); }
+      }
     }
 
     document.getElementById("visor-cerrar").addEventListener("click", cerrar);
     document.getElementById("visor-ant").addEventListener("click", (e) => { e.stopPropagation(); mover(-1); });
     document.getElementById("visor-sig").addEventListener("click", (e) => { e.stopPropagation(); mover(1); });
     // Tocar el fondo (el propio visor o la zona oscura alrededor de la foto) cierra.
-    visor.addEventListener("click", (e) => { if (e.target === visor) cerrar(); });
-    medio.addEventListener("click", (e) => { if (e.target === medio) cerrar(); });
+    // (Si se acaba de arrastrar la foto ampliada y se suelta sobre el fondo, eso NO es «tocar
+    // fuera»: no debe cerrar.)
+    let acabaDeArrastrar = false;
+    visor.addEventListener("click", (e) => { if (e.target === visor && !acabaDeArrastrar) cerrar(); });
+    medio.addEventListener("click", (e) => { if (e.target === medio && !acabaDeArrastrar) cerrar(); });
 
     // --- Gestos de zoom en el visor -----------------------------------------------------------
     // Ratón: rueda para acercar/alejar (centrado en el cursor) y doble clic para acercar/volver.
@@ -169,18 +204,22 @@
     });
     window.addEventListener("mousemove", (e) => {
       if (!ratonArrastra) return;
+      if (Math.abs(e.clientX - rx) + Math.abs(e.clientY - ry) > 2) acabaDeArrastrar = true;
       tx += e.clientX - rx; ty += e.clientY - ry; rx = e.clientX; ry = e.clientY;
       limitarPan(); aplicarZoom();
     });
     window.addEventListener("mouseup", () => {
       if (!ratonArrastra) return;
       ratonArrastra = false; const el = medioActual(); if (el) el.style.cursor = "grab";
+      // El «click» que sigue a soltar llega enseguida; pasado ese instante, todo vuelve a lo normal.
+      setTimeout(() => { acabaDeArrastrar = false; }, 0);
     });
 
     // Táctil: pellizco para acercar/alejar, arrastre de un dedo para desplazarse (ampliada) y
     // doble toque para acercar/volver. A 1x no interceptamos nada (el visor funciona igual).
     let distPrev = 0, pinchando = false, tocLastX = 0, tocLastY = 0, unDedo = false;
     let ultTap = 0, tapX = 0, tapY = 0, movioTap = false;
+    let iniX = 0, iniY = 0, huboPellizco = false;   // para «deslizar» a 1x (pasar de foto)
     const dist2 = (t) => {
       const dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
       return Math.hypot(dx, dy);
@@ -190,7 +229,10 @@
         pinchando = true; distPrev = dist2(e.touches); e.preventDefault();
       } else if (e.touches.length === 1) {
         unDedo = true; movioTap = false;
+        // En un vídeo el dedo de lado mueve su barra de tiempo: ahí no se «desliza» de foto.
+        huboPellizco = !!(e.target && e.target.tagName === "VIDEO");
         tocLastX = e.touches[0].clientX; tocLastY = e.touches[0].clientY;
+        iniX = tocLastX; iniY = tocLastY;
       }
     }, { passive: false });
     medio.addEventListener("touchmove", (e) => {
@@ -199,17 +241,27 @@
         const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         const my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         if (distPrev > 0) zoomEn(d / distPrev, mx, my);
-        distPrev = d; movioTap = true; e.preventDefault();
+        distPrev = d; movioTap = true; huboPellizco = true; e.preventDefault();
       } else if (unDedo && escala > 1 && e.touches.length === 1) {
         tx += e.touches[0].clientX - tocLastX; ty += e.touches[0].clientY - tocLastY;
         tocLastX = e.touches[0].clientX; tocLastY = e.touches[0].clientY;
         movioTap = true; limitarPan(); aplicarZoom(); e.preventDefault();
+      } else if (unDedo && e.touches.length === 1) {
+        // A 1x no se mueve nada, pero se apunta por dónde va el dedo (para el deslizamiento).
+        tocLastX = e.touches[0].clientX; tocLastY = e.touches[0].clientY;
+        if (Math.abs(tocLastX - iniX) + Math.abs(tocLastY - iniY) > 12) movioTap = true;
       }
     }, { passive: false });
     medio.addEventListener("touchend", (e) => {
       if (pinchando && e.touches.length < 2) { pinchando = false; if (escala <= 1) reiniciarZoom(); }
       if (unDedo && e.touches.length === 0) {
         unDedo = false;
+        // Deslizar el dedo de lado con la foto a 1x pasa a la siguiente / anterior, como en la
+        // galería del móvil. (Ampliada no: ahí el dedo mueve la foto.)
+        const dx = tocLastX - iniX, dy = tocLastY - iniY;
+        if (!huboPellizco && escala <= 1 && Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+          mover(dx < 0 ? 1 : -1); ultTap = 0;
+        } else
         if (!movioTap) { // ha sido un toque limpio: ¿doble toque?
           const ahora = Date.now();
           if (ahora - ultTap < 300 && Math.abs(tapX - tocLastX) < 40 && Math.abs(tapY - tocLastY) < 40) {
@@ -224,6 +276,11 @@
       if (e.key === "Escape") cerrar();
       else if (e.key === "ArrowLeft") mover(-1);
       else if (e.key === "ArrowRight") mover(1);
+      else if (e.key === "+" || e.key === "-" || e.key === "0") {   // zoom también con el teclado
+        const r = medio.getBoundingClientRect();
+        if (e.key === "0") reiniciarZoom();
+        else zoomEn(e.key === "+" ? 1.25 : 1 / 1.25, r.left + r.width / 2, r.top + r.height / 2);
+      }
     });
     if (btnAlbum) btnAlbum.onclick = () => { const it = obtenerItems()[idx]; if (it) elegirAlbum([it.id]); };
 
@@ -234,24 +291,32 @@
       try {
         const r = await api(U("/foto/" + it.id + "/favorito"), { method: "POST" });
         const d = await r.json();
-        btnFav.textContent = d.favorito ? "⭐ Favorita" : "☆ Favorito";
-      } catch (e) { alert("No se pudo marcar como favorita"); }
+        if (!r.ok) throw new Error(d.error || "");
+        it.favorita = !!d.favorito;
+        if (obtenerItems()[idx] === it) pintarFavorito(it);
+        avisar(it.favorita ? "Guardada en tus favoritos" : "Quitada de tus favoritos");
+      } catch (e) { alert("No se ha podido cambiar el favorito. Prueba otra vez en un momento."); }
     };
     const btnBorrar = document.getElementById("visor-borrar");
     if (btnBorrar) btnBorrar.onclick = async () => {
       const items = obtenerItems();
       const it = items[idx]; if (!it) return;
-      if (!confirm("¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».")) return;
+      if (!confirm(it.tipo === "video"
+        ? "¿Enviar este vídeo a la papelera? Podrás recuperarlo desde «Papelera de fotos»."
+        : "¿Enviar esta foto a la papelera? Podrás recuperarla desde «Papelera de fotos».")) return;
       try {
-        await api(U("/foto/" + it.id + "/borrar"), { method: "POST" });
+        const r = await api(U("/foto/" + it.id + "/borrar"), { method: "POST" });
+        if (!r.ok) throw new Error("no borrada");            // si el servidor dice que no, no se quita de la vista
         const celda = document.querySelector('.celda[data-id="' + it.id + '"]');
         if (celda) celda.remove();
-        items.splice(idx, 1);
-        avisar("Foto enviada a la papelera");
+        const pos = items.indexOf(it);
+        if (pos >= 0) items.splice(pos, 1);
+        if (op.alBorrar) op.alBorrar(it);
+        avisar(it.tipo === "video" ? "Vídeo enviado a la papelera" : "Foto enviada a la papelera");
         if (items.length === 0) { cerrar(); return; }      // era la última: volver a la galería
         if (idx >= items.length) idx = items.length - 1;    // era el final: mostrar la anterior
         pintar();                                           // si no, se ve la SIGUIENTE (mismo idx)
-      } catch (e) { alert("No se pudo borrar"); }
+      } catch (e) { alert("No se ha podido borrar. Prueba otra vez en un momento."); }
     };
     return { abrir, idActual: () => { const it = obtenerItems()[idx]; return it ? it.id : 0; } };
   }
@@ -259,7 +324,7 @@
   // ---------------------------------------------------------------------------------------
   // Modal para elegir álbum (añadir fotos). Se construye al vuelo.
   // ---------------------------------------------------------------------------------------
-  async function elegirAlbum(ids) {
+  async function elegirAlbum(ids, alTerminar) {
     if (!ids || !ids.length) return;
     let albumes = [];
     try {
@@ -282,12 +347,18 @@
       b.className = "boton-sec"; b.textContent = a.nombre + " (" + a.num_fotos + ")";
       b.style.textAlign = "left";
       b.onclick = async () => {
-        await api(U("/api/albumes/" + a.id + "/fotos"), {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fotos: ids }),
-        });
+        let bien = false;
+        try {
+          const r = await api(U("/api/albumes/" + a.id + "/fotos"), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fotos: ids }),
+          });
+          bien = r.ok;
+        } catch (e) {}
+        if (!bien) { alert("No se han podido añadir al álbum. Prueba otra vez en un momento."); return; }
         cerrar();
         avisar(ids.length + (ids.length === 1 ? " foto añadida" : " fotos añadidas") + " a «" + a.nombre + "»");
+        if (alTerminar) alTerminar();
       };
       lista.appendChild(b);
     });
@@ -310,6 +381,7 @@
         });
         cerrar();
         avisar("Álbum «" + nombre + "» creado con " + ids.length + (ids.length === 1 ? " foto" : " fotos"));
+        if (alTerminar) alTerminar();
       } else {
         alert(d.error || "No se pudo crear el álbum");
       }
@@ -331,12 +403,25 @@
     document.body.style.overflow = "hidden";
   }
 
+  // Aviso breve («Foto enviada a la papelera»). Solo uno a la vez, y siempre por ENCIMA de lo que
+  // haya pegado abajo (la barra de selección o el pie del visor), para que no tape los botones.
+  let _aviso = null;
   function avisar(texto) {
+    if (_aviso) _aviso.remove();
     const t = document.createElement("div");
+    t.className = "aviso-flotante";
+    t.setAttribute("role", "status");
     t.textContent = texto;
-    t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0d47a1;color:#fff;padding:12px 18px;border-radius:12px;z-index:60;box-shadow:0 4px 14px rgba(0,0,0,.3);font-weight:600;max-width:90%";
+    let abajo = 24;
+    const visor = document.getElementById("visor");
+    const barra = document.getElementById("barra-seleccion");
+    const pieVisor = visor && !visor.hidden ? visor.querySelector(".visor-pie") : null;
+    if (pieVisor) abajo = pieVisor.offsetHeight + 14;
+    else if (barra && !barra.hidden) abajo = barra.offsetHeight + 14;
+    t.style.bottom = abajo + "px";
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 3000);
+    _aviso = t;
+    setTimeout(() => { t.remove(); if (_aviso === t) _aviso = null; }, 3200);
   }
 
   // ---------------------------------------------------------------------------------------
@@ -366,9 +451,12 @@
     });
     // Pulsación larga en el móvil: empieza un rango («toca otra foto para marcar hasta ahí»).
     if (alPulsacionLarga) {
-      let temp = null, movido = false;
+      let temp = null, movido = false, conDedo = false;
+      // Con el dedo, la pulsación larga es nuestra (marcar un rango): que no salte además el menú
+      // del navegador («Abrir imagen…»). Con el ratón, el botón derecho sigue como siempre.
+      c.addEventListener("contextmenu", (e) => { if (conDedo) e.preventDefault(); });
       c.addEventListener("touchstart", () => {
-        movido = false;
+        movido = false; conDedo = true;
         temp = setTimeout(() => { if (!movido) { temp = null; alPulsacionLarga(it, c); } }, 550);
       }, { passive: true });
       const cancelar = () => { movido = true; if (temp) { clearTimeout(temp); temp = null; } };
@@ -410,7 +498,27 @@
     let anclaIdx = null;            // última foto marcada de una en una (para rango con Mayús/pulsación)
     let rangoPendiente = false;     // tras una pulsación larga: la próxima foto cierra el rango
 
-    const visor = crearVisor(() => items);
+    let total = parseInt(principal.dataset.total || "0", 10) || 0; // cuántas hay en toda la vista
+    const vacioEl = document.getElementById("vacio-origen");
+
+    const visor = crearVisor(() => items, {
+      total: () => total,
+      hayMas: () => hayMas,
+      cargarMas: () => cargar(),
+      alBorrar: (it) => {
+        if (total > 0) total--;
+        seleccion.delete(it.id);
+        // Si el día se ha quedado sin fotos, fuera también su cabecera.
+        const rej = grupos[it.dia];
+        if (rej && !rej.querySelector(".celda")) {
+          const grupo = rej.closest(".dia-grupo"); if (grupo) grupo.remove();
+          delete grupos[it.dia]; delete cabeceras[it.dia]; gruposMarcados.delete(it.dia);
+        }
+        anclaIdx = null;
+        actualizarRecuento();
+        if (_modoSel) refrescar();
+      },
+    });
 
     function apiFotosUrl() {
       let u = "/api/fotos?cursor=" + encodeURIComponent(cursor) + "&limite=120";
@@ -462,27 +570,48 @@
     }
 
     function actualizarRecuento() {
-      if (!recuentoEl || !origen) return; // en /fotos lo pinta el servidor; aquí (colección) lo llevamos
-      const n = items.length;
-      recuentoEl.textContent = n + (n === 1 ? " foto" : " fotos") + (hayMas ? " o más" : "");
+      if (!recuentoEl) return;
+      const n = Math.max(total, items.length);
+      if (origen) {
+        // Colección por origen: «41 fotos» (el total de verdad, no lo cargado hasta ahora).
+        recuentoEl.textContent = n + (n === 1 ? " foto" : " fotos");
+        if (vacioEl) vacioEl.hidden = n > 0 || hayMas;
+      } else {
+        // Toda la galería: el mismo texto que pinta el servidor, puesto al día tras borrar.
+        recuentoEl.textContent = n === 0 ? "Aquí irán apareciendo tus fotos"
+          : (n === 1 ? "1 recuerdo guardado" : n + " recuerdos guardados");
+      }
     }
 
-    async function cargar() {
-      if (cargando || !hayMas) return;
+    let primera = true, enCurso = null;
+    function cargar() {
+      if (enCurso) return enCurso;            // ya hay una petición en marcha: se espera a esa
+      if (!hayMas) return Promise.resolve();
+      enCurso = cargarPagina().finally(() => { enCurso = null; });
+      return enCurso;
+    }
+    async function cargarPagina() {
       cargando = true;
+      cargandoEl.textContent = "Cargando…";
       cargandoEl.hidden = false;
+      let bien = false;
       try {
         const r = await api(apiFotosUrl());
+        if (!r.ok) throw new Error("respuesta " + r.status);
         const d = await r.json();
-        anadirItems(d.fotos || []);
-        cursor = d.cursor || "";
+        if (primera) { primera = false; if (typeof d.total === "number" && d.total > 0) total = d.total; }
         hayMas = !!d.hay_mas;
+        cursor = d.cursor || "";
+        anadirItems(d.fotos || []);
         actualizarRecuento();
+        bien = true;
       } catch (e) {
         console.error(e);
       } finally {
         cargando = false;
-        cargandoEl.hidden = true;
+        cargandoEl.hidden = bien;
+        // Si falla (sin conexión, sesión caducada…), se dice claro en vez de quedarse en blanco.
+        if (!bien) cargandoEl.textContent = "No se han podido cargar las fotos. Comprueba la conexión y recarga la página.";
       }
     }
 
@@ -508,6 +637,8 @@
     function refrescar() {
       textoSel.textContent = seleccion.size + (seleccion.size === 1 ? " seleccionada" : " seleccionadas");
       barraSel.hidden = !_modoSel;
+      // Hueco al final de la página del alto de la barra, para que no tape las últimas fotos.
+      document.body.style.paddingBottom = _modoSel ? barraSel.offsetHeight + "px" : "";
       if (btnBorrarSel) {
         btnBorrarSel.textContent = "🗑️ Borrar seleccionadas" + (seleccion.size ? " (" + seleccion.size + ")" : "");
         btnBorrarSel.disabled = seleccion.size === 0;
@@ -527,10 +658,11 @@
           body: JSON.stringify({ fotos: ids }),
         });
         const d = await r.json();
-        if (!r.ok) { alert(d.error || "No se pudieron borrar."); return; }
-        avisar((d.borradas || n) + " enviada(s) a la papelera");
+        if (!r.ok) { alert("No se han podido borrar. Prueba otra vez en un momento."); return; }
+        const b = d.borradas || n;
+        avisar(b === 1 ? "1 foto enviada a la papelera" : b + " fotos enviadas a la papelera");
         setTimeout(() => location.reload(), 700);
-      } catch (e) { alert("No se pudieron borrar."); }
+      } catch (e) { alert("No se han podido borrar. Prueba otra vez en un momento."); }
     }
 
     function pintarCabeceras() {
@@ -605,13 +737,25 @@
       activarSeleccion();
       try {
         let u = "/api/fotos/ids"; if (origen) u += "?origen=" + encodeURIComponent(origen);
-        const d = await (await api(U(u))).json();
+        const r = await api(U(u));
+        if (!r.ok) throw new Error("respuesta " + r.status);
+        const d = await r.json();
         (d.ids || []).forEach((id) => seleccion.add(Number(id)));
-      } catch (e) { console.error(e); }
+      } catch (e) {
+        console.error(e);
+        alert("No se han podido marcar todas. Comprueba la conexión y prueba otra vez.");
+        return;
+      }
       modoTodo = true;
       for (const dia in grupos) gruposMarcados.add(dia);
       linea.querySelectorAll(".celda").forEach((c) => { if (seleccion.has(Number(c.dataset.id))) c.classList.add("sel"); });
       refrescar();
+    }
+
+    function terminarSeleccion() {
+      _modoSel = false;
+      if (btnSel) btnSel.textContent = "Seleccionar";
+      quitarTodo();
     }
 
     function quitarTodo() {
@@ -631,7 +775,7 @@
       refrescar();
     };
     const btnCancelar = document.getElementById("btn-cancelar-seleccion");
-    if (btnCancelar) btnCancelar.onclick = () => { _modoSel = false; if (btnSel) btnSel.textContent = "Seleccionar"; quitarTodo(); barraSel.hidden = true; };
+    if (btnCancelar) btnCancelar.onclick = () => terminarSeleccion();
     const btnTodo = document.getElementById("btn-sel-todo");
     if (btnTodo) btnTodo.onclick = () => seleccionarTodo();
     const btnNada = document.getElementById("btn-sel-nada");
@@ -639,7 +783,8 @@
     const btnAnadir = document.getElementById("btn-anadir-album");
     if (btnAnadir) btnAnadir.onclick = () => {
       if (!seleccion.size) { alert("Primero toca las fotos que quieras."); return; }
-      elegirAlbum([...seleccion]);
+      // Una vez añadidas al álbum, la selección ya ha cumplido: se cierra sola.
+      elegirAlbum([...seleccion], terminarSeleccion);
     };
     if (btnBorrarSel) btnBorrarSel.onclick = () => borrarSeleccionadas();
   }
@@ -715,7 +860,7 @@
         portada.className = "portada";
         if (a.portada_id) {
           const img = document.createElement("img");
-          img.loading = "lazy"; img.src = U("/miniatura/" + a.portada_id + "?t=rejilla");
+          img.loading = "lazy"; img.alt = ""; img.src = U("/miniatura/" + a.portada_id + "?t=rejilla");
           portada.appendChild(img);
         }
         const pie = document.createElement("div");
@@ -835,11 +980,11 @@
         const res = r && r.resultados && r.resultados[0];
         if (xhr.status === 200 && res && res.estado === "guardada") { t.prog.style.width = "100%"; t.estado.textContent = "✔ guardada"; t.estado.className = "estado estado-ok"; totalOk++; }
         else if (res && res.estado === "duplicada") { t.prog.style.width = "100%"; t.estado.textContent = "ya la tenías"; t.estado.className = "estado estado-dup"; totalDup++; }
-        else { t.estado.textContent = "✕ " + ((res && res.error) || "error"); t.estado.className = "estado estado-err"; totalErr++; }
+        else { t.estado.textContent = "✕ " + ((res && res.error) || (r && r.error) || "no se ha podido subir"); t.estado.className = "estado estado-err"; totalErr++; }
         actualizarResumen();
         bombear();
       };
-      xhr.onerror = () => { enCurso--; t.estado.textContent = "✕ error de red"; t.estado.className = "estado estado-err"; totalErr++; actualizarResumen(); bombear(); };
+      xhr.onerror = () => { enCurso--; t.estado.textContent = "✕ sin conexión"; t.estado.className = "estado estado-err"; totalErr++; actualizarResumen(); bombear(); };
       xhr.send(fd);
     }
 

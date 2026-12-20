@@ -722,3 +722,61 @@ main.publico { max-width: 1100px; }
 .tabla-admin { width: 100%; border-collapse: collapse; margin-top: 1rem; }
 .tabla-admin th, .tabla-admin td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #e3e8ed; font-size: 1rem; }
 .tabla-admin tr.apagado { opacity: .5; }
+
+/* ===================== Pasada de calidad 0.8.1 ============================================= */
+
+/* Pie de página: antes iba sin estilo y pegado al borde en el móvil. */
+.pie { text-align: center; color: var(--suave); font-size: .95rem; padding: 6px 16px 24px; }
+.pie p { margin: 0; }
+
+/* Opción del menú en la que se está: fondo + subrayado (se ve por forma, no solo por color). */
+.barra .menu a[aria-current="page"] {
+  background: rgba(255,255,255,.22);
+  box-shadow: inset 0 -4px 0 #fff;
+}
+
+/* Botones desactivados: que se note que ahora no hacen nada (p. ej. «Borrar seleccionadas» con 0). */
+button:disabled, .boton-sec:disabled, .boton-grande:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Foco visible con el teclado en botones y enlaces (antes solo lo tenían algunos). */
+.boton-grande:focus-visible, .boton-sec:focus-visible, .celda:focus-visible,
+.carta-album:focus-visible, .barra .menu a:focus-visible, .visor-nav:focus-visible, .visor-cerrar:focus-visible {
+  outline: 3px solid #ffb300; outline-offset: 2px;
+}
+
+/* Aviso breve flotante («Foto enviada a la papelera»). La distancia al borde la pone el JS para
+   quedar siempre por encima de la barra de selección o del pie del visor. */
+.aviso-flotante {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  background: #0d47a1; color: #fff; border: 2px solid #fff;
+  padding: 12px 18px; border-radius: 12px; z-index: 80;
+  box-shadow: 0 4px 14px rgba(0,0,0,.35); font-weight: 600;
+  max-width: 90%; text-align: center;
+}
+
+/* Página «no encontrada». */
+.vacio-grande h1 { font-size: 1.6rem; color: var(--texto); margin: 0 0 10px; }
+
+/* El visor no deja seleccionar ni arrastrar la foto como si fuera un texto o un fichero. */
+.visor-medio img { -webkit-user-drag: none; -webkit-touch-callout: none; }
+/* En la cuadrícula, la pulsación larga del móvil es «marcar un rango»: que no salte el menú del
+   navegador («Guardar imagen…») ni se seleccione nada. */
+.celda { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.celda img { -webkit-user-drag: none; }
+
+/* Barra de selección en el MÓVIL: compacta. Antes eran cinco botones grandes apilados que tapaban
+   casi media pantalla; ahora van de dos en dos y con menos alto (siguen siendo fáciles de tocar). */
+@media (max-width: 760px) {
+  .barra-seleccion {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px;
+    align-items: stretch;
+  }
+  .barra-seleccion #texto-seleccion { align-self: center; }
+  .barra-seleccion .boton-sec, .barra-seleccion .boton-grande {
+    font-size: .95rem; padding: 8px 10px; min-height: 46px; line-height: 1.2;
+  }
+  .barra-seleccion #btn-cancelar-seleccion { grid-column: 2; grid-row: 1; }
+  .barra-seleccion #btn-quitar-album { grid-column: 1 / -1; }
+  .visor-pie { padding: 8px 10px; gap: 6px; }
+  .visor-pie .boton-sec { padding: 8px 10px; min-height: 44px; font-size: .95rem; }
+}

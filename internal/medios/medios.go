@@ -157,6 +157,15 @@ func parseFecha(s string) (time.Time, bool) {
 	return t, true
 }
 
+// HoraDePared convierte un INSTANTE (la fecha de modificación de un fichero, la hora que manda el
+// móvil en milisegundos…) a la «hora de pared» de casa, guardada como si fuera UTC. Es el mismo
+// convenio que usa la fecha EXIF (que ya viene como hora de pared, sin zona): así una foto sin
+// EXIF hecha a las 12:43 se enseña a las 12:43 y cae en su día, y no una o dos horas antes.
+func HoraDePared(t time.Time) time.Time {
+	l := t.In(time.Local)
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC)
+}
+
 func ejecutar(ctx context.Context, nombre string, args ...string) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelar()

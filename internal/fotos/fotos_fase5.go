@@ -45,6 +45,13 @@ func BorrarVarios(ctx context.Context, bd *sql.DB, ids []int64, usuarioID int64)
 		return 0, nil
 	}
 	ahora := time.Now().UTC().Format(time.RFC3339)
+	// Todo o nada: la lista entera va en UNA transacción. Si algo falla a medias no queda la
+	// selección «medio borrada» (unas fotos en la papelera y otras no).
+	tx, err := bd.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() //nolint:errcheck // tras Commit no hace nada
 	var total int64
 	// En tandas, por si la selección es enorme (tope de variables de SQLite).
 	const tanda = 400
@@ -64,12 +71,15 @@ func BorrarVarios(ctx context.Context, bd *sql.DB, ids []int64, usuarioID int64)
 		args = append(args, usuarioID)
 		consulta := `UPDATE fotos SET borrado = 1, borrado_en = ?
 		              WHERE id IN (` + strings.Join(marcas, ",") + `) AND usuario_id = ? AND borrado = 0`
-		res, err := bd.ExecContext(ctx, consulta, args...)
+		res, err := tx.ExecContext(ctx, consulta, args...)
 		if err != nil {
-			return int(total), err
+			return 0, err
 		}
 		n, _ := res.RowsAffected()
 		total += n
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
 	}
 	return int(total), nil
 }

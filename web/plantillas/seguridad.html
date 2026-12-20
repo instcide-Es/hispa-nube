@@ -108,8 +108,8 @@
         {{range .AppPasses}}
         <tr{{if .Revocada}} class="apagado"{{end}}>
           <td>{{.Nombre}}</td>
-          <td>{{.Creado}}</td>
-          <td>{{if .Visto}}{{.Visto}}{{else}}—{{end}}</td>
+          <td>{{fechahora .Creado}}</td>
+          <td>{{if .Visto}}{{fechahora .Visto}}{{else}}—{{end}}</td>
           <td>
             {{if .Revocada}}<span class="sub">revocada</span>
             {{else}}
@@ -138,8 +138,8 @@
       <tbody>
         {{range .Sesiones}}
         <tr{{if eq .Publico $.SesionActual}} class="destacado"{{end}}>
-          <td>{{.Creada}}</td>
-          <td>{{.Vista}}{{if eq .Publico $.SesionActual}} · <b>este dispositivo</b>{{end}}{{if .DesdeApp}} · 📱 abierta desde la app (caduca {{.Expira}}){{end}}</td>
+          <td>{{fechahora .Creada}}</td>
+          <td>{{fechahora .Vista}}{{if eq .Publico $.SesionActual}} · <b>este dispositivo</b>{{end}}{{if .DesdeApp}} · 📱 abierta desde la app (caduca el {{fechahora .Expira}}){{end}}</td>
           <td>
             <form method="post" action="{{$.Prefijo}}/seguridad/sesiones/{{.Publico}}/cerrar">
               <input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -171,8 +171,8 @@
         {{range .Dispositivos}}
         <tr{{if .Revocado}} class="apagado"{{end}}>
           <td>{{if .Dispositivo}}{{.Dispositivo}}{{else}}Móvil{{end}}</td>
-          <td>{{.Creado}}</td>
-          <td>{{if .Visto}}{{.Visto}}{{else}}—{{end}}</td>
+          <td>{{fechahora .Creado}}</td>
+          <td>{{if .Visto}}{{fechahora .Visto}}{{else}}—{{end}}</td>
           <td>
             {{if .Revocado}}<span class="sub">desconectado</span>
             {{else}}

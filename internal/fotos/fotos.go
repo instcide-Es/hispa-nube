@@ -106,7 +106,9 @@ func (in Ingesta) Ingerir(ctx context.Context, usuarioID int64, usuarioAcceso, r
 		if fechaRespaldo.IsZero() {
 			fechaRespaldo = time.Now()
 		}
-		tomada = fechaRespaldo.UTC()
+		// La fecha de respaldo es un instante: se guarda como hora de pared de casa, igual que la
+		// EXIF (ver medios.HoraDePared). Antes iba en UTC y salía una o dos horas antes.
+		tomada = medios.HoraDePared(fechaRespaldo)
 		tomadaOrigen = "archivo"
 	}
 
@@ -156,10 +158,11 @@ type ParaLinea struct {
 	ID         int64     `json:"id"`
 	Tipo       string    `json:"tipo"`
 	Tomada     time.Time `json:"tomada"`
-	Dia        string    `json:"dia"`    // AAAA-MM-DD (para agrupar)
-	MiniEstado string    `json:"mini"`   // pendiente|hecha|error
+	Dia        string    `json:"dia"`  // AAAA-MM-DD (para agrupar)
+	MiniEstado string    `json:"mini"` // pendiente|hecha|error
 	DuracionS  int       `json:"duracion"`
 	Origen     string    `json:"origen"` // procedencia (Cámara, WhatsApp, Importadas…)
+	Favorita   bool      `json:"favorita"`
 }
 
 // Pagina es una página de la línea de tiempo con el cursor para pedir la siguiente.
@@ -167,6 +170,10 @@ type Pagina struct {
 	Fotos  []ParaLinea `json:"fotos"`
 	Cursor string      `json:"cursor"` // vacío = no hay más
 	HayMas bool        `json:"hay_mas"`
+	// Total es cuántos medios hay en TODA la vista (galería o colección), no solo en esta página.
+	// Solo se calcula en la primera página (sin cursor); en las demás va a 0. Sirve para que el
+	// visor diga «3 de 280» de verdad y no «3 de 120» (lo cargado hasta el momento).
+	Total int `json:"total"`
 }
 
 // Linea devuelve una página de la línea de tiempo del usuario (de lo más nuevo a lo más viejo),
@@ -178,14 +185,26 @@ func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limi
 	if limite <= 0 || limite > 500 {
 		limite = 120
 	}
-	consulta := `SELECT id, tipo, tomada, mini_estado, duracion_s, origen
+	consulta := `SELECT id, tipo, tomada, mini_estado, duracion_s, origen, favorito
 	               FROM fotos WHERE usuario_id = ? AND borrado = 0`
 	args := []any{usuarioID}
 	if origen != "" {
 		consulta += ` AND origen = ?`
 		args = append(args, origen)
 	}
-	if cTomada, cID, ok := decodificarCursor(cursor); ok {
+	total := 0
+	cTomada, cID, conCursor := decodificarCursor(cursor)
+	if !conCursor {
+		// Primera página: de paso, cuántas hay en total en esta vista (mismo filtro).
+		cuenta := `SELECT COUNT(*) FROM fotos WHERE usuario_id = ? AND borrado = 0`
+		if origen != "" {
+			cuenta += ` AND origen = ?`
+		}
+		if err := bd.QueryRowContext(ctx, cuenta, args...).Scan(&total); err != nil {
+			return Pagina{}, err
+		}
+	}
+	if conCursor {
 		consulta += ` AND (tomada < ? OR (tomada = ? AND id < ?))`
 		args = append(args, cTomada, cTomada, cID)
 	}
@@ -198,13 +217,15 @@ func Linea(ctx context.Context, bd *sql.DB, usuarioID int64, cursor string, limi
 	}
 	defer filas.Close()
 
-	var p Pagina
+	p := Pagina{Total: total}
 	for filas.Next() {
 		var f ParaLinea
 		var tomada string
-		if err := filas.Scan(&f.ID, &f.Tipo, &tomada, &f.MiniEstado, &f.DuracionS, &f.Origen); err != nil {
+		var favorito int
+		if err := filas.Scan(&f.ID, &f.Tipo, &tomada, &f.MiniEstado, &f.DuracionS, &f.Origen, &favorito); err != nil {
 			return Pagina{}, err
 		}
+		f.Favorita = favorito != 0
 		if t, err := time.Parse(time.RFC3339, tomada); err == nil {
 			f.Tomada = t
 			f.Dia = t.Format("2006-01-02")

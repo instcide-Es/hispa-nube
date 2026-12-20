@@ -142,7 +142,7 @@ func (s *Servidor) apiDestinosHandler(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		nombre := x.Usuario
-		if strings.TrimSpace(x.Nombre) != "" {
+		if n := strings.TrimSpace(x.Nombre); n != "" && !strings.EqualFold(n, x.Usuario) {
 			nombre = x.Nombre + " (" + x.Usuario + ")"
 		}
 		personas = append(personas, persona{ID: x.ID, Nombre: nombre})

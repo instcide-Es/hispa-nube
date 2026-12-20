@@ -132,6 +132,12 @@ func main() {
 		}
 		defer bd.Close()
 		// El servidor en marcha ya aplica las migraciones; aquí NO las tocamos para no competir.
+		// Desde la 0.8.1 las fechas sin EXIF van en hora de pared; el servidor pone al día las
+		// antiguas al arrancar. Si aún no lo ha hecho, no se importa (se mezclarían dos convenios).
+		if !fotos.HoraDeParedHecha(ctx, bd) {
+			registro.Error("arranca antes el servidor de esta misma versión (pone en hora las fotos antiguas) y vuelve a lanzar el importador")
+			os.Exit(1)
+		}
 	}
 
 	in := fotos.Ingesta{BD: bd, RutaOriginales: cfg.RutaOriginales}

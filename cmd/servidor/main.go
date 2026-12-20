@@ -63,6 +63,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Arreglo de una sola vez (0.8.1): las fotos sin fecha EXIF tenían la hora en UTC.
+	if n, err := fotos.CorregirHoraDePared(context.Background(), bd); err != nil {
+		registro.Error("no se pudo poner en hora las fotos sin fecha EXIF", "error", err)
+		os.Exit(1)
+	} else if n > 0 {
+		registro.Info("fotos sin fecha EXIF puestas en hora de casa", "fotos", n)
+	}
+
 	// Modo de un solo uso: crear un usuario y salir.
 	if *crearUsuario != "" {
 		if err := crearUsuarioInteractivo(bd, *crearUsuario, *esAdmin); err != nil {
