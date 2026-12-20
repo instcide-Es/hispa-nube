@@ -87,6 +87,36 @@ class ApiCliente(baseUrl: String, private val token: String?) {
         }
     }
 
+    /**
+     * Pide un pase de UN SOLO USO (dura un minuto) para abrir la web ya dentro, sin que el
+     * navegador vuelva a pedir usuario y contraseña. Devuelve el código del pase. La ficha de la
+     * app nunca sale de aquí: en la dirección que abre el navegador solo va ese pase.
+     */
+    fun webEntrada(): String {
+        val c = abrir("/api/v1/web-entrada", "POST")
+        // Es un toque de botón: si la red no responde pronto, mejor abrir la web sin esperar más.
+        c.connectTimeout = 8000
+        c.readTimeout = 8000
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        try {
+            c.outputStream.use { it.write("{}".toByteArray()) }
+            val j = JSONObject(leer(c))
+            if (c.responseCode == 200) {
+                val codigo = j.optString("codigo", "")
+                if (codigo.isBlank()) throw ApiError("Respuesta inesperada del servidor.")
+                return codigo
+            }
+            throw ApiError(j.optString("error", "No se pudo preparar la entrada."))
+        } catch (e: ApiError) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("No se pudo conectar con el servidor.", e)
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Cuántas fotos/vídeos hay en la nube de este usuario. */
     fun resumenEnNube(): Long {
         val c = abrir("/api/v1/resumen", "GET")

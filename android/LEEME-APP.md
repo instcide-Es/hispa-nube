@@ -14,6 +14,9 @@ GPL-2.0 o posterior).
   tiene (ni aunque se reinstale la app) y, si se corta la red, continúa donde iba.
 - **Pantalla de estado** clara: copiadas / pendientes. La app **solo copia**; para **ver** las
   fotos abre la web (no mezcla «el teléfono» con «la nube»).
+- **Abrir la web ya dentro**: «Abrir la nube en el navegador» pide al servidor un pase de un solo
+  uso (dura un minuto) y el navegador entra con él, sin volver a pedir usuario y contraseña. La
+  ficha de la app nunca viaja en la dirección. Si no hay red, se abre la web como siempre.
 - Elegir **qué carpetas** del móvil se copian (por defecto la Cámara) y **solo Wi-Fi** opcional.
 
 ## Compilar
